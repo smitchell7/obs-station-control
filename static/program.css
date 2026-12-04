@@ -12,7 +12,10 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
   background: var(--bg);
   color: var(--text);
   margin: 0;
@@ -59,12 +62,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.warn { color: var(--warn); }
-.over { color: var(--over); }
+.warn {
+  color: var(--warn);
+}
+
+.over {
+  color: var(--over);
+}
 
 .slide-box {
-  background: #000000;
-  color: #ffffff;
+  background: #000;
+  color: #fff;
   padding: 16px;
   border-radius: 8px;
   white-space: pre-line;
@@ -95,6 +103,16 @@ button {
   margin-bottom: 6px;
 }
 
-button:hover { background: #2e3748; }
-button.primary { background: var(--accent); border-color: var(--accent); }
-button.danger { background: #991b1b; border-color: #dc2626; }
+button:hover {
+  background: #2e3748;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.danger {
+  background: #991b1b;
+  border-color: #dc2626;
+}

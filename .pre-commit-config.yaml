@@ -1,0 +1,72 @@
+
+repos:
+  # General repository hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  # Python linting and formatting
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  # HTML and CSS formatting
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.9.6
+    hooks:
+      - id: prettier
+        args: [--write]
+        types_or: [html, css]
+
+  # HTML validation
+  - repo: local
+    hooks:
+      - id: htmlhint
+        name: HTMLHint
+        entry: htmlhint
+        language: node
+        additional_dependencies:
+          - htmlhint@1.9.2
+        types: [html]
+
+  # CSS linting
+  - repo: local
+    hooks:
+      - id: stylelint
+        name: Stylelint
+        entry: bash .stylelint-precommit.sh
+        language: node
+        additional_dependencies:
+          - stylelint@17.14.1
+          - stylelint-config-standard@39.0.0
+        types: [css]
+
+  # Dockerfile linting
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: Hadolint
+        entry: bash -c 'for file in "$@"; do docker run --rm -i hadolint/hadolint:latest < "$file" || exit 1; done' --
+        language: system
+        types: [dockerfile]
+
+  # Docker Compose validation
+  - repo: local
+    hooks:
+      - id: docker-compose-check
+        name: Docker Compose validation
+        entry: docker compose config --quiet
+        language: system
+        files: (^|/)(docker-compose|compose)\.ya?ml$
+        pass_filenames: false

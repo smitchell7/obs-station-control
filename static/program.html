@@ -1,957 +1,1644 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Program & Overlays</title>
-<style>
-  :root {
-    --bg: #0f1115;
-    --panel: #181c24;
-    --border: #2b3240;
-    --text: #f3f4f6;
-    --muted: #9ca3af;
-    --accent: #0284c7;
-    --accent-border: #38bdf8;
-    --warn: #facc15;
-    --over: #f87171;
-  }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Program & Overlays</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --panel: #181c24;
+        --border: #2b3240;
+        --text: #f3f4f6;
+        --muted: #9ca3af;
+        --accent: #0284c7;
+        --accent-border: #38bdf8;
+        --warn: #facc15;
+        --over: #f87171;
+      }
 
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    margin: 0;
-    padding: 16px;
-  }
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        padding: 16px;
+      }
 
-  .layout {
-    display: grid;
-    grid-template-columns: 320px 1fr;
-    gap: 16px;
-    align-items: start;
-  }
+      .layout {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 16px;
+        align-items: start;
+      }
 
-  .panel {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-  }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+      }
 
-  .item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    margin-bottom: 8px;
-    cursor: grab;
-    background: #13171f;
-  }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        margin-bottom: 8px;
+        cursor: grab;
+        background: #13171f;
+      }
 
-  .item.active { border-color: var(--accent-border); background: #1f293a; }
-  .item-body { flex: 1; min-width: 0; }
-  .item-time { min-width: 66px; text-align: right; font-size: 0.78rem; font-variant-numeric: tabular-nums; color: var(--accent-border); }
-  .item-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+      .item.active {
+        border-color: var(--accent-border);
+        background: #1f293a;
+      }
+      .item-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .item-time {
+        min-width: 66px;
+        text-align: right;
+        font-size: 0.78rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--accent-border);
+      }
+      .item-title {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .item-meta {
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-top: 2px;
+      }
 
-  .top-bar {
-    display: flex;
-    gap: 24px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--border);
-  }
+      .top-bar {
+        display: flex;
+        gap: 24px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+      }
 
-  .clock-label { font-size: 0.8rem; color: var(--muted); }
-  .clock { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .warn { color: var(--warn); }
-  .over { color: var(--over); }
+      .clock-label {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .clock {
+        font-size: 1.8rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .over {
+        color: var(--over);
+      }
 
-  .stage-box {
-    position: relative;
-    width: 100%;
-    max-width: 560px;
-    aspect-ratio: 16 / 9;
-    container-type: size;
-    background: #090d16;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-    margin-bottom: 14px;
-  }
+      .stage-box {
+        position: relative;
+        width: 100%;
+        max-width: 560px;
+        aspect-ratio: 16 / 9;
+        container-type: size;
+        background: #090d16;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 14px;
+      }
 
-  .pv-speaker {
-    position: absolute;
-    bottom: 5%;
-    left: 5%;
-    max-width: 90%;
-    box-sizing: border-box;
-    padding: 1.3cqh 13.9cqh 1.3cqh 3cqh;
-    border-radius: 1.5cqh 0 0 1.5cqh;
-    overflow: hidden;
-    background:
-      radial-gradient(circle at 14% 28%, rgba(186, 230, 253, 0.42) 0%, rgba(186, 230, 253, 0) 20%),
-      linear-gradient(90deg, #0369a1 0%, #0284c7 60%, #0ea5e9 100%);
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 13.9cqh), rgba(0, 0, 0, 0) 100%);
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 13.9cqh), rgba(0, 0, 0, 0) 100%);
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
+      .pv-speaker {
+        position: absolute;
+        bottom: 5%;
+        left: 5%;
+        max-width: 90%;
+        box-sizing: border-box;
+        padding: 1.3cqh 13.9cqh 1.3cqh 3cqh;
+        border-radius: 1.5cqh 0 0 1.5cqh;
+        overflow: hidden;
+        background:
+          radial-gradient(
+            circle at 14% 28%,
+            rgba(186, 230, 253, 0.42) 0%,
+            rgba(186, 230, 253, 0) 20%
+          ),
+          linear-gradient(90deg, #0369a1 0%, #0284c7 60%, #0ea5e9 100%);
+        -webkit-mask-image: linear-gradient(
+          to right,
+          #000 0,
+          #000 calc(100% - 13.9cqh),
+          rgba(0, 0, 0, 0) 100%
+        );
+        mask-image: linear-gradient(
+          to right,
+          #000 0,
+          #000 calc(100% - 13.9cqh),
+          rgba(0, 0, 0, 0) 100%
+        );
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
 
-  .pv-speaker.visible { opacity: 1; }
-  .pv-name { font-family: "McKay Pro", "McKay", Georgia, "Times New Roman", serif; font-size: 4.4cqh; font-weight: 700; color: #fff; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pv-role { font-family: "Zoram", "Helvetica Neue", Arial, sans-serif; font-size: 2.8cqh; color: #e0f2fe; line-height: 1.2; margin-top: 0.2cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pv-role:empty { display: none; }
+      .pv-speaker.visible {
+        opacity: 1;
+      }
+      .pv-name {
+        font-family: "McKay Pro", "McKay", Georgia, "Times New Roman", serif;
+        font-size: 4.4cqh;
+        font-weight: 700;
+        color: #fff;
+        line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pv-role {
+        font-family: "Zoram", "Helvetica Neue", Arial, sans-serif;
+        font-size: 2.8cqh;
+        color: #e0f2fe;
+        line-height: 1.2;
+        margin-top: 0.2cqh;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pv-role:empty {
+        display: none;
+      }
 
-  .pv-lyrics {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    background: #000;
-    color: #fff;
-    text-align: center;
-    padding: 1.5cqh 5cqw 5cqh;
-    box-sizing: border-box;
-    font-size: 5.2cqh;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: pre-line;
-    overflow: hidden;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
+      .pv-lyrics {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: #000;
+        color: #fff;
+        text-align: center;
+        padding: 1.5cqh 5cqw 5cqh;
+        box-sizing: border-box;
+        font-size: 5.2cqh;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: pre-line;
+        overflow: hidden;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
 
-  .pv-lyrics.visible { opacity: 1; }
+      .pv-lyrics.visible {
+        opacity: 1;
+      }
 
-  .adder-box {
-    background: #13171f;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 14px;
-  }
+      .adder-box {
+        background: #13171f;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 14px;
+      }
 
-  .field-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: 8px;
-    margin-bottom: 8px;
-  }
+      .field-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 8px;
+        margin-bottom: 8px;
+      }
 
-  input[type="text"], input[type="number"], textarea {
-    width: 100%;
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
-    box-sizing: border-box;
-    font-family: inherit;
-  }
+      input[type="text"],
+      input[type="number"],
+      textarea {
+        width: 100%;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px 10px;
+        box-sizing: border-box;
+        font-family: inherit;
+      }
 
-  textarea.yaml-box { height: 180px; font-family: monospace; font-size: 0.85rem; }
+      textarea.yaml-box {
+        height: 180px;
+        font-family: monospace;
+        font-size: 0.85rem;
+      }
 
-  .suggestions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-  .suggestions span { font-size: 0.78rem; color: var(--muted); }
-  .chip { background: #1e2533; border: 1px solid #334155; color: #cbd5e1; border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; cursor: pointer; margin: 0; }
+      .suggestions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .suggestions span {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .chip {
+        background: #1e2533;
+        border: 1px solid #334155;
+        color: #cbd5e1;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 0.78rem;
+        cursor: pointer;
+        margin: 0;
+      }
 
-  button {
-    background: #232936;
-    color: var(--text);
-    border: 1px solid #3a4356;
-    border-radius: 8px;
-    padding: 8px 14px;
-    cursor: pointer;
-    margin-right: 6px;
-    margin-bottom: 6px;
-  }
+      button {
+        background: #232936;
+        color: var(--text);
+        border: 1px solid #3a4356;
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+        margin-right: 6px;
+        margin-bottom: 6px;
+      }
 
-  button.primary { background: var(--accent); border-color: var(--accent); }
-  button.danger { background: #991b1b; border-color: #dc2626; }
-  .status-line { font-size: 0.85rem; color: var(--muted); min-height: 1.2em; margin-top: 6px; }
-  .ahead { color: #4ade80; }
-  .mut { color: var(--muted); font-size: 0.85rem; }
-  .monitors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
-  .mon-head { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.9rem; }
-  .monitors .stage-box { max-width: none; margin-bottom: 0; }
-  .preview-box { border-color: #16a34a; }
-  .live-box { border-color: #dc2626; }
-  .timer-box { background: #13171f; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
-  .timer-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-  .timer-track { height: 6px; background: #2b3240; border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
-  #ovl-fill { height: 100%; width: 0; background: var(--accent-border); }
-  .timer-box input { width: 70px; display: inline-block; }
-  .slide-list { display: grid; gap: 6px; max-height: 32vh; overflow-y: auto; }
-  .slide-card { position: relative; background: #000; border: 2px solid var(--border); border-radius: 6px; padding: 8px 10px; white-space: pre-line; cursor: pointer; }
-  .slide-card.staged { border-color: #16a34a; }
-  .slide-card.live { border-color: #dc2626; }
-  .slide-tag { position: absolute; top: 4px; right: 8px; font-size: 0.7rem; color: var(--muted); }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      button.danger {
+        background: #991b1b;
+        border-color: #dc2626;
+      }
+      .status-line {
+        font-size: 0.85rem;
+        color: var(--muted);
+        min-height: 1.2em;
+        margin-top: 6px;
+      }
+      .ahead {
+        color: #4ade80;
+      }
+      .mut {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .monitors {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .mon-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        font-size: 0.9rem;
+      }
+      .monitors .stage-box {
+        max-width: none;
+        margin-bottom: 0;
+      }
+      .preview-box {
+        border-color: #16a34a;
+      }
+      .live-box {
+        border-color: #dc2626;
+      }
+      .timer-box {
+        background: #13171f;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 14px;
+      }
+      .timer-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+      .timer-track {
+        height: 6px;
+        background: #2b3240;
+        border-radius: 3px;
+        overflow: hidden;
+        margin-bottom: 8px;
+      }
+      #ovl-fill {
+        height: 100%;
+        width: 0;
+        background: var(--accent-border);
+      }
+      .timer-box input {
+        width: 70px;
+        display: inline-block;
+      }
+      .slide-list {
+        display: grid;
+        gap: 6px;
+        max-height: 32vh;
+        overflow-y: auto;
+      }
+      .slide-card {
+        position: relative;
+        background: #000;
+        border: 2px solid var(--border);
+        border-radius: 6px;
+        padding: 8px 10px;
+        white-space: pre-line;
+        cursor: pointer;
+      }
+      .slide-card.staged {
+        border-color: #16a34a;
+      }
+      .slide-card.live {
+        border-color: #dc2626;
+      }
+      .slide-tag {
+        position: absolute;
+        top: 4px;
+        right: 8px;
+        font-size: 0.7rem;
+        color: var(--muted);
+      }
 
-  /* ---- Speaker styles (McKay = serif name, Zoram = sans role) ---- */
-  .pv-speaker.th-christmas {
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E") no-repeat right 9.63cqh top 1.11cqh / 3.33cqh 3.33cqh,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E") no-repeat right 5.56cqh bottom 1.11cqh / 2.41cqh 2.41cqh,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E") no-repeat right 12.22cqh bottom 1.67cqh / 1.67cqh 1.67cqh,
-      radial-gradient(circle at 62% 24%, #fff 0 0.19cqh, transparent 0.3cqh),
-      radial-gradient(circle at 38% 78%, #fff 0 0.19cqh, transparent 0.3cqh),
-      radial-gradient(circle at 80% 60%, #fff 0 0.19cqh, transparent 0.3cqh),
-      radial-gradient(circle at 10% 30%, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 24%),
-      linear-gradient(90deg, #e3f2fd 0%, #b9dcf6 55%, #6fb0e4 100%);
-    box-shadow: inset 0 0 0 0.14cqh rgba(255,255,255,0.8), inset 0 0.93cqh 1.67cqh rgba(255,255,255,0.35);
-  }
-  .pv-speaker.th-christmas .pv-name { color: #0a3558; }
-  .pv-speaker.th-christmas .pv-role { color: #1d5a8c; }
-  .pv-speaker.th-easter {
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23f2bfd4'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E") no-repeat right 9.63cqh top 1.11cqh / 3.15cqh 3.15cqh,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23c8b4e6'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E") no-repeat right 5.56cqh bottom 1.11cqh / 2.41cqh 2.41cqh,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23f2bfd4'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E") no-repeat right 12.22cqh bottom 1.67cqh / 1.67cqh 1.67cqh,
-      linear-gradient(180deg, #8fd0a8, #bfe5cd, #d3c3ee) left top / 0.74cqh 100% no-repeat,
-      radial-gradient(circle at 6% 50%, rgba(182,232,201,0.85) 0%, rgba(182,232,201,0) 36%),
-      repeating-conic-gradient(from 0deg at 0% 50%, rgba(170,220,190,0.24) 0deg 5deg, rgba(170,220,190,0) 5deg 12deg),
-      linear-gradient(90deg, #f4fbf5 0%, #e2f4e8 40%, #ebe4f6 78%, #cfebd9 100%);
-  }
-  .pv-speaker.th-easter .pv-name { color: #1f4a38; }
-  .pv-speaker.th-easter .pv-role { color: #5b5a85; }
-  input[type="time"] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-family: inherit; color-scheme: dark; }
-  select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; font-family: inherit; }
-</style>
-<script src="https://cdn.jsdelivr.net/npm/obs-websocket-js@5.0.6/dist/obs-ws.global.min.js"></script>
-</head>
-<body>
-  <div class="layout">
-    <div class="panel">
-      <h3 style="margin-top:0;">Program (Drag to Reorder)</h3>
-      <div id="rundown"></div>
+      /* ---- Speaker styles (McKay = serif name, Zoram = sans role) ---- */
+      .pv-speaker.th-christmas {
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E")
+            no-repeat right 9.63cqh top 1.11cqh / 3.33cqh 3.33cqh,
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E")
+            no-repeat right 5.56cqh bottom 1.11cqh / 2.41cqh 2.41cqh,
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg stroke='white' stroke-width='5' stroke-linecap='round' fill='none'%3E%3Cpath transform='rotate(0)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(60)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3Cpath transform='rotate(120)' d='M0-44V44M0-26l-9-9M0-26l9-9M0 26l-9 9M0 26l9 9'/%3E%3C/g%3E%3C/svg%3E")
+            no-repeat right 12.22cqh bottom 1.67cqh / 1.67cqh 1.67cqh,
+          radial-gradient(
+            circle at 62% 24%,
+            #fff 0 0.19cqh,
+            transparent 0.3cqh
+          ),
+          radial-gradient(
+            circle at 38% 78%,
+            #fff 0 0.19cqh,
+            transparent 0.3cqh
+          ),
+          radial-gradient(
+            circle at 80% 60%,
+            #fff 0 0.19cqh,
+            transparent 0.3cqh
+          ),
+          radial-gradient(
+            circle at 10% 30%,
+            rgba(255, 255, 255, 0.7) 0%,
+            rgba(255, 255, 255, 0) 24%
+          ),
+          linear-gradient(90deg, #e3f2fd 0%, #b9dcf6 55%, #6fb0e4 100%);
+        box-shadow:
+          inset 0 0 0 0.14cqh rgba(255, 255, 255, 0.8),
+          inset 0 0.93cqh 1.67cqh rgba(255, 255, 255, 0.35);
+      }
+      .pv-speaker.th-christmas .pv-name {
+        color: #0a3558;
+      }
+      .pv-speaker.th-christmas .pv-role {
+        color: #1d5a8c;
+      }
+      .pv-speaker.th-easter {
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23f2bfd4'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E")
+            no-repeat right 9.63cqh top 1.11cqh / 3.15cqh 3.15cqh,
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23c8b4e6'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E")
+            no-repeat right 5.56cqh bottom 1.11cqh / 2.41cqh 2.41cqh,
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-45 -45 90 90'%3E%3Cg fill='%23f2bfd4'%3E%3Ccircle cx='22.0' cy='0.0' r='16'/%3E%3Ccircle cx='6.8' cy='20.9' r='16'/%3E%3Ccircle cx='-17.8' cy='12.9' r='16'/%3E%3Ccircle cx='-17.8' cy='-12.9' r='16'/%3E%3Ccircle cx='6.8' cy='-20.9' r='16'/%3E%3C/g%3E%3Ccircle r='8' fill='%23fff6d6'/%3E%3C/svg%3E")
+            no-repeat right 12.22cqh bottom 1.67cqh / 1.67cqh 1.67cqh,
+          linear-gradient(180deg, #8fd0a8, #bfe5cd, #d3c3ee) left top / 0.74cqh
+            100% no-repeat,
+          radial-gradient(
+            circle at 6% 50%,
+            rgba(182, 232, 201, 0.85) 0%,
+            rgba(182, 232, 201, 0) 36%
+          ),
+          repeating-conic-gradient(
+            from 0deg at 0% 50%,
+            rgba(170, 220, 190, 0.24) 0deg 5deg,
+            rgba(170, 220, 190, 0) 5deg 12deg
+          ),
+          linear-gradient(
+            90deg,
+            #f4fbf5 0%,
+            #e2f4e8 40%,
+            #ebe4f6 78%,
+            #cfebd9 100%
+          );
+      }
+      .pv-speaker.th-easter .pv-name {
+        color: #1f4a38;
+      }
+      .pv-speaker.th-easter .pv-role {
+        color: #5b5a85;
+      }
+      input[type="time"] {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-family: inherit;
+        color-scheme: dark;
+      }
+      select {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 7px 8px;
+        font-family: inherit;
+      }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/obs-websocket-js@5.0.6/dist/obs-ws.global.min.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <div class="panel">
+        <h3 style="margin-top: 0">Program (Drag to Reorder)</h3>
+        <div id="rundown"></div>
+      </div>
+
+      <div class="panel">
+        <div class="top-bar">
+          <div>
+            <div class="clock-label">Segment Elapsed / Est.</div>
+            <div class="clock" id="seg-clock">00:00 / 00:00</div>
+          </div>
+          <div>
+            <div
+              class="clock-label"
+              title="Total time used vs. the planned estimates"
+            >
+              Service vs. plan
+            </div>
+            <div class="clock" id="svc-clock">+00:00</div>
+          </div>
+          <div>
+            <div class="clock-label">Time now</div>
+            <div class="clock" id="now-clock">--:--</div>
+          </div>
+          <div>
+            <div class="clock-label">Time until end</div>
+            <div class="clock" id="end-clock">—</div>
+            <div class="mut" id="proj-note"></div>
+          </div>
+          <div style="margin-left: auto">
+            <button type="button" class="primary" id="go-live-btn">
+              Go Live
+            </button>
+            <button type="button" class="danger" id="hide-btn">
+              Hide Overlay
+            </button>
+          </div>
+        </div>
+
+        <div id="lyric-controls" class="adder-box" style="display: none">
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              flex-wrap: wrap;
+              margin-bottom: 6px;
+            "
+          >
+            <strong style="margin-right: 8px">Lyrics</strong>
+            <button type="button" id="prev-slide" style="margin: 0">
+              ◀ Prev
+            </button>
+            <button type="button" id="next-slide" style="margin: 0">
+              Next ▶
+            </button>
+            <button
+              type="button"
+              class="primary"
+              id="take-slide"
+              style="margin: 0"
+            >
+              Take Slide
+            </button>
+            <button type="button" id="clear-lyrics" style="margin: 0">
+              Clear Text
+            </button>
+            <label class="mut"
+              ><input type="checkbox" id="auto-take" /> Next/Prev go live
+              immediately</label
+            >
+          </div>
+          <div class="slide-list" id="slide-list"></div>
+        </div>
+
+        <div class="monitors">
+          <div>
+            <div class="mon-head">
+              <strong>Preview</strong
+              ><span class="mut" id="preview-label">Select an item</span>
+            </div>
+            <div class="stage-box preview-box">
+              <div class="pv-speaker" id="nx-speaker">
+                <div class="pv-name" id="nx-name"></div>
+                <div class="pv-role" id="nx-role"></div>
+              </div>
+              <div class="pv-lyrics" id="nx-lyrics"></div>
+            </div>
+          </div>
+          <div>
+            <div class="mon-head">
+              <strong>Live Overlay</strong
+              ><span class="mut" id="preview-mode">Idle</span>
+            </div>
+            <div class="stage-box live-box">
+              <div class="pv-speaker" id="pv-speaker">
+                <div class="pv-name" id="pv-name"></div>
+                <div class="pv-role" id="pv-role"></div>
+              </div>
+              <div class="pv-lyrics" id="pv-lyrics"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="timer-box">
+          <div class="timer-row">
+            <strong>Name overlay</strong
+            ><span id="ovl-status" class="mut">Not showing</span>
+          </div>
+          <div class="timer-track"><div id="ovl-fill"></div></div>
+          <button type="button" id="ovl-m5">−5s</button>
+          <button type="button" id="ovl-p5">+5s</button>
+          <button type="button" id="ovl-p15">+15s</button>
+          <button type="button" id="ovl-hold">Hold</button>
+          <span class="mut">Show for</span>
+          <input type="number" id="ovl-sec" value="20" min="1" />
+          <span class="mut">s</span>
+          <button type="button" id="ovl-set">Set</button>
+        </div>
+
+        <div class="adder-box">
+          <div style="margin-bottom: 10px">
+            <label class="mut">Lower-third style (all speakers) </label>
+            <select id="global-style">
+              <option value="standard">Standard</option>
+              <option value="christmas">Christmas</option>
+              <option value="easter">Easter</option>
+            </select>
+          </div>
+          <div style="margin-bottom: 10px">
+            <label class="mut">Shared speaker PNG (all styles) </label>
+            <input type="file" id="png-input" accept="image/png" />
+          </div>
+          <div style="margin-bottom: 10px">
+            <label class="mut"
+              >Program start <input type="time" id="svc-start"
+            /></label>
+            <label class="mut" style="margin-left: 10px"
+              >Length
+              <input
+                type="number"
+                id="svc-dur"
+                min="1"
+                placeholder="min"
+                style="width: 80px"
+              />
+              min</label
+            >
+            <div class="mut" id="plan-note" style="margin-top: 6px"></div>
+          </div>
+          <button type="button" class="primary" id="tab-speaker">
+            + Add Speaker
+          </button>
+          <button type="button" id="tab-song">+ Add Song</button>
+
+          <div id="form-speaker" style="margin-top: 8px">
+            <div class="field-row">
+              <input type="text" id="spk-name" placeholder="Speaker name" />
+              <input type="text" id="spk-role" placeholder="Role / Topic" />
+              <input
+                type="number"
+                id="spk-est"
+                placeholder="Est. sec (e.g. 300)"
+                value="300"
+              />
+              <input
+                type="number"
+                id="spk-hide"
+                placeholder="Show name for sec (0 = hold)"
+                value="20"
+              />
+            </div>
+            <div class="suggestions">
+              <span>Roles:</span>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-role"
+                data-val="Welcome & Invocation"
+              >
+                Welcome & Invocation
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-role"
+                data-val="Announcements"
+              >
+                Announcements
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-role"
+                data-val="Speaker"
+              >
+                Speaker
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-role"
+                data-val="Closing Remarks"
+              >
+                Closing Remarks
+              </button>
+            </div>
+            <div class="suggestions">
+              <span>Duration:</span>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-est"
+                data-val="180"
+              >
+                3 min (180s)
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-est"
+                data-val="300"
+              >
+                5 min (300s)
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-est"
+                data-val="600"
+              >
+                10 min (600s)
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="spk-est"
+                data-val="900"
+              >
+                15 min (900s)
+              </button>
+            </div>
+            <button type="button" class="primary" id="add-speaker-btn">
+              Add Speaker to Program
+            </button>
+          </div>
+
+          <div id="form-song" style="display: none; margin-top: 8px">
+            <div class="field-row">
+              <input type="text" id="song-title" placeholder="Song title" />
+              <input
+                type="number"
+                id="song-est"
+                placeholder="Est. sec (e.g. 240)"
+                value="240"
+              />
+            </div>
+            <div class="suggestions">
+              <span>Titles:</span>
+              <button
+                type="button"
+                class="chip"
+                data-target="song-title"
+                data-val="Opening Hymn"
+              >
+                Opening Hymn
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="song-title"
+                data-val="Intermediate Song"
+              >
+                Intermediate Song
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-target="song-title"
+                data-val="Closing Hymn"
+              >
+                Closing Hymn
+              </button>
+            </div>
+            <textarea
+              id="song-slides"
+              rows="3"
+              placeholder="Blank line = new slide. Single newline = second line."
+            ></textarea>
+            <div style="margin-top: 8px">
+              <button type="button" class="primary" id="add-song-btn">
+                Add Song to Program
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <h4 style="margin: 0 0 6px">YAML Source</h4>
+        <textarea class="yaml-box" id="yaml-editor"></textarea>
+        <div style="margin-top: 8px">
+          <button type="button" class="primary" id="save-yaml-btn">
+            Save YAML
+          </button>
+          <button type="button" id="load-yaml-btn">Load YAML from file…</button>
+          <button type="button" id="saveas-yaml-btn">Save YAML as…</button>
+          <input
+            type="file"
+            id="yaml-file"
+            accept=".yaml,.yml,.txt,text/yaml"
+            style="display: none"
+          />
+        </div>
+        <div class="status-line" id="status-line"></div>
+      </div>
     </div>
 
-    <div class="panel">
-      <div class="top-bar">
-        <div>
-          <div class="clock-label">Segment Elapsed / Est.</div>
-          <div class="clock" id="seg-clock">00:00 / 00:00</div>
-        </div>
-        <div>
-          <div class="clock-label" title="Total time used vs. the planned estimates">Service vs. plan</div>
-          <div class="clock" id="svc-clock">+00:00</div>
-        </div>
-        <div>
-          <div class="clock-label">Time now</div>
-          <div class="clock" id="now-clock">--:--</div>
-        </div>
-        <div>
-          <div class="clock-label">Time until end</div>
-          <div class="clock" id="end-clock">—</div>
-          <div class="mut" id="proj-note"></div>
-        </div>
-        <div style="margin-left:auto;">
-          <button type="button" class="primary" id="go-live-btn">Go Live</button>
-          <button type="button" class="danger" id="hide-btn">Hide Overlay</button>
-        </div>
-      </div>
+    <script>
+      const obs =
+        typeof OBSWebSocket !== "undefined" ? new OBSWebSocket() : null;
+      let program = { settings: {}, items: [] };
+      let state = {
+        speaker: {},
+        lyrics: {},
+        rundown: { completed_deltas_sec: {} },
+      };
+      let selectedId = null;
+      let draggedId = null;
+      let hideAt = 0,
+        shownAt = 0;
+      let staged = { songId: null, idx: 0 };
+      const el = (id) => document.getElementById(id);
 
-      <div id="lyric-controls" class="adder-box" style="display:none;">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-          <strong style="margin-right:8px;">Lyrics</strong>
-          <button type="button" id="prev-slide" style="margin:0;">◀ Prev</button>
-          <button type="button" id="next-slide" style="margin:0;">Next ▶</button>
-          <button type="button" class="primary" id="take-slide" style="margin:0;">Take Slide</button>
-          <button type="button" id="clear-lyrics" style="margin:0;">Clear Text</button>
-          <label class="mut"><input type="checkbox" id="auto-take" /> Next/Prev go live immediately</label>
-        </div>
-        <div class="slide-list" id="slide-list"></div>
-      </div>
+      const setStatus = (msg) => {
+        document.getElementById("status-line").textContent = msg || "";
+      };
+      const fmt = (sec) => {
+        const n = Number(sec || 0);
+        const sign = n < 0 ? "-" : "";
+        const abs = Math.abs(Math.floor(n));
+        return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+      };
 
-      <div class="monitors">
-        <div>
-          <div class="mon-head"><strong>Preview</strong><span class="mut" id="preview-label">Select an item</span></div>
-          <div class="stage-box preview-box">
-            <div class="pv-speaker" id="nx-speaker"><div class="pv-name" id="nx-name"></div><div class="pv-role" id="nx-role"></div></div>
-            <div class="pv-lyrics" id="nx-lyrics"></div>
-          </div>
-        </div>
-        <div>
-          <div class="mon-head"><strong>Live Overlay</strong><span class="mut" id="preview-mode">Idle</span></div>
-          <div class="stage-box live-box">
-            <div class="pv-speaker" id="pv-speaker"><div class="pv-name" id="pv-name"></div><div class="pv-role" id="pv-role"></div></div>
-            <div class="pv-lyrics" id="pv-lyrics"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="timer-box">
-        <div class="timer-row"><strong>Name overlay</strong><span id="ovl-status" class="mut">Not showing</span></div>
-        <div class="timer-track"><div id="ovl-fill"></div></div>
-        <button type="button" id="ovl-m5">−5s</button>
-        <button type="button" id="ovl-p5">+5s</button>
-        <button type="button" id="ovl-p15">+15s</button>
-        <button type="button" id="ovl-hold">Hold</button>
-        <span class="mut">Show for</span> <input type="number" id="ovl-sec" value="20" min="1" /> <span class="mut">s</span>
-        <button type="button" id="ovl-set">Set</button>
-      </div>
-
-
-      <div class="adder-box">
-        <div style="margin-bottom:10px;"><label class="mut">Lower-third style (all speakers) </label>
-          <select id="global-style"><option value="standard">Standard</option><option value="christmas">Christmas</option><option value="easter">Easter</option></select></div>
-        <div style="margin-bottom:10px;"><label class="mut">Shared speaker PNG (all styles) </label>
-          <input type="file" id="png-input" accept="image/png" /></div>
-        <div style="margin-bottom:10px;">
-          <label class="mut">Program start <input type="time" id="svc-start" /></label>
-          <label class="mut" style="margin-left:10px;">Length <input type="number" id="svc-dur" min="1" placeholder="min" style="width:80px;" /> min</label>
-          <div class="mut" id="plan-note" style="margin-top:6px;"></div>
-        </div>
-        <button type="button" class="primary" id="tab-speaker">+ Add Speaker</button>
-        <button type="button" id="tab-song">+ Add Song</button>
-
-        <div id="form-speaker" style="margin-top:8px;">
-          <div class="field-row">
-            <input type="text" id="spk-name" placeholder="Speaker name" />
-            <input type="text" id="spk-role" placeholder="Role / Topic" />
-            <input type="number" id="spk-est" placeholder="Est. sec (e.g. 300)" value="300" />
-            <input type="number" id="spk-hide" placeholder="Show name for sec (0 = hold)" value="20" />
-          </div>
-          <div class="suggestions">
-            <span>Roles:</span>
-            <button type="button" class="chip" data-target="spk-role" data-val="Welcome & Invocation">Welcome & Invocation</button>
-            <button type="button" class="chip" data-target="spk-role" data-val="Announcements">Announcements</button>
-            <button type="button" class="chip" data-target="spk-role" data-val="Speaker">Speaker</button>
-            <button type="button" class="chip" data-target="spk-role" data-val="Closing Remarks">Closing Remarks</button>
-          </div>
-          <div class="suggestions">
-            <span>Duration:</span>
-            <button type="button" class="chip" data-target="spk-est" data-val="180">3 min (180s)</button>
-            <button type="button" class="chip" data-target="spk-est" data-val="300">5 min (300s)</button>
-            <button type="button" class="chip" data-target="spk-est" data-val="600">10 min (600s)</button>
-            <button type="button" class="chip" data-target="spk-est" data-val="900">15 min (900s)</button>
-          </div>
-          <button type="button" class="primary" id="add-speaker-btn">Add Speaker to Program</button>
-        </div>
-
-        <div id="form-song" style="display:none; margin-top:8px;">
-          <div class="field-row">
-            <input type="text" id="song-title" placeholder="Song title" />
-            <input type="number" id="song-est" placeholder="Est. sec (e.g. 240)" value="240" />
-          </div>
-          <div class="suggestions">
-            <span>Titles:</span>
-            <button type="button" class="chip" data-target="song-title" data-val="Opening Hymn">Opening Hymn</button>
-            <button type="button" class="chip" data-target="song-title" data-val="Intermediate Song">Intermediate Song</button>
-            <button type="button" class="chip" data-target="song-title" data-val="Closing Hymn">Closing Hymn</button>
-          </div>
-          <textarea id="song-slides" rows="3" placeholder="Blank line = new slide. Single newline = second line."></textarea>
-          <div style="margin-top:8px;">
-            <button type="button" class="primary" id="add-song-btn">Add Song to Program</button>
-          </div>
-        </div>
-      </div>
-
-      <h4 style="margin:0 0 6px;">YAML Source</h4>
-      <textarea class="yaml-box" id="yaml-editor"></textarea>
-      <div style="margin-top:8px;">
-        <button type="button" class="primary" id="save-yaml-btn">Save YAML</button>
-        <button type="button" id="load-yaml-btn">Load YAML from file…</button>
-        <button type="button" id="saveas-yaml-btn">Save YAML as…</button>
-        <input type="file" id="yaml-file" accept=".yaml,.yml,.txt,text/yaml" style="display:none" />
-      </div>
-      <div class="status-line" id="status-line"></div>
-    </div>
-  </div>
-
-<script>
-  const obs = typeof OBSWebSocket !== "undefined" ? new OBSWebSocket() : null;
-  let program = { settings: {}, items: [] };
-  let state = { speaker: {}, lyrics: {}, rundown: { completed_deltas_sec: {} } };
-  let selectedId = null;
-  let draggedId = null;
-  let hideAt = 0, shownAt = 0;
-  let staged = { songId: null, idx: 0 };
-  const el = (id) => document.getElementById(id);
-
-  const setStatus = (msg) => { document.getElementById("status-line").textContent = msg || ""; };
-  const fmt = (sec) => {
-    const n = Number(sec || 0);
-    const sign = n < 0 ? "-" : "";
-    const abs = Math.abs(Math.floor(n));
-    return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
-  };
-
-  function toYamlString(obj) {
-    const settings = obj.settings || {};
-    const items = Array.isArray(obj.items) ? obj.items : [];
-    const out = ["settings:"];
-    for (const [k, v] of Object.entries(settings)) {
-      if (Array.isArray(v)) {
-        out.push(`  ${k}:`);
-        for (const row of v) {
-          if (row && typeof row === "object") {
-            Object.entries(row).forEach(([rk, rv], i) => {
-              out.push(`${i === 0 ? "    - " : "      "}${rk}: ${JSON.stringify(rv)}`);
-            });
+      function toYamlString(obj) {
+        const settings = obj.settings || {};
+        const items = Array.isArray(obj.items) ? obj.items : [];
+        const out = ["settings:"];
+        for (const [k, v] of Object.entries(settings)) {
+          if (Array.isArray(v)) {
+            out.push(`  ${k}:`);
+            for (const row of v) {
+              if (row && typeof row === "object") {
+                Object.entries(row).forEach(([rk, rv], i) => {
+                  out.push(
+                    `${i === 0 ? "    - " : "      "}${rk}: ${JSON.stringify(rv)}`,
+                  );
+                });
+              } else {
+                out.push(`    - ${JSON.stringify(row)}`);
+              }
+            }
           } else {
-            out.push(`    - ${JSON.stringify(row)}`);
+            out.push(`  ${k}: ${JSON.stringify(v)}`);
           }
         }
-      } else {
-        out.push(`  ${k}: ${JSON.stringify(v)}`);
+        out.push("", "items:");
+        for (const item of items) {
+          out.push(`  - id: ${JSON.stringify(item.id)}`);
+          out.push(`    type: ${JSON.stringify(item.type)}`);
+          if (item.title !== undefined)
+            out.push(`    title: ${JSON.stringify(item.title)}`);
+          if (item.name !== undefined)
+            out.push(`    name: ${JSON.stringify(item.name)}`);
+          if (item.role !== undefined)
+            out.push(`    role: ${JSON.stringify(item.role)}`);
+          if (item.estimated_seconds !== undefined)
+            out.push(
+              `    estimated_seconds: ${Number(item.estimated_seconds)}`,
+            );
+          if (item.auto_hide_seconds !== undefined)
+            out.push(
+              `    auto_hide_seconds: ${Number(item.auto_hide_seconds)}`,
+            );
+          if (Array.isArray(item.slides)) {
+            out.push("    slides:");
+            for (const s of item.slides)
+              out.push(`      - ${JSON.stringify(s)}`);
+          }
+        }
+        return out.join("\n") + "\n";
       }
-    }
-    out.push("", "items:");
-    for (const item of items) {
-      out.push(`  - id: ${JSON.stringify(item.id)}`);
-      out.push(`    type: ${JSON.stringify(item.type)}`);
-      if (item.title !== undefined) out.push(`    title: ${JSON.stringify(item.title)}`);
-      if (item.name !== undefined) out.push(`    name: ${JSON.stringify(item.name)}`);
-      if (item.role !== undefined) out.push(`    role: ${JSON.stringify(item.role)}`);
-      if (item.estimated_seconds !== undefined) out.push(`    estimated_seconds: ${Number(item.estimated_seconds)}`);
-      if (item.auto_hide_seconds !== undefined) out.push(`    auto_hide_seconds: ${Number(item.auto_hide_seconds)}`);
-      if (Array.isArray(item.slides)) {
-        out.push("    slides:");
-        for (const s of item.slides) out.push(`      - ${JSON.stringify(s)}`);
-      }
-    }
-    return out.join("\n") + "\n";
-  }
 
-  async function persistProgram(yamlOverride) {
-    const yamlText = yamlOverride ?? toYamlString(program);
-    document.getElementById("yaml-editor").value = yamlText;
-    try {
-      const res = await fetch("/api/program", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ yaml: yamlText }),
-      });
-      const json = await res.json();
-      if (json.ok && json.data) {
-        program = json.data;
-        setStatus("Saved program.");
+      async function persistProgram(yamlOverride) {
+        const yamlText = yamlOverride ?? toYamlString(program);
+        document.getElementById("yaml-editor").value = yamlText;
+        try {
+          const res = await fetch("/api/program", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ yaml: yamlText }),
+          });
+          const json = await res.json();
+          if (json.ok && json.data) {
+            program = json.data;
+            setStatus("Saved program.");
+          }
+        } catch (err) {
+          setStatus("Save failed: " + err.message);
+        }
       }
-    } catch (err) {
-      setStatus("Save failed: " + err.message);
-    }
-  }
 
-  async function pushState(patch) {
-    try {
-      const res = await fetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const json = await res.json();
-      if (json.state) {
-        state = json.state;
+      async function pushState(patch) {
+        try {
+          const res = await fetch("/api/state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          });
+          const json = await res.json();
+          if (json.state) {
+            state = json.state;
+            renderAll();
+          }
+        } catch (err) {
+          setStatus("State update failed: " + err.message);
+        }
+      }
+
+      async function setDsk(dskName, sceneName, visible) {
+        if (!obs) return;
+        try {
+          await obs.call("CallVendorRequest", {
+            vendorName: "downstream-keyer",
+            requestType: "dsk_select_scene",
+            requestData: { dsk_name: dskName, scene: visible ? sceneName : "" },
+          });
+        } catch (_) {}
+      }
+
+      function currentItem() {
+        const items = Array.isArray(program.items) ? program.items : [];
+        return items.find((i) => i.id === selectedId) || items[0] || null;
+      }
+
+      const SPK_DSK = () => program.settings?.dsk_speaker || "Speaker Names";
+      const LYR_DSK = () => program.settings?.dsk_lyrics || "Lyrics";
+      // every song ends with an implicit blank slide, so the last "Go Live" clears the lyrics
+      const songSlides = (item) => {
+        const a = Array.isArray(item?.slides) ? item.slides : [];
+        return a.length ? [...a, ""] : a;
+      };
+      const liveIdx = (item) =>
+        state.lyrics?.song_id === item.id && state.lyrics.visible
+          ? Number(state.lyrics.slide_index || 0)
+          : -1;
+
+      function getStaged(item) {
+        const n = songSlides(item).length;
+        if (staged.songId !== item.id)
+          staged = {
+            songId: item.id,
+            idx: Math.min(liveIdx(item) + 1, Math.max(0, n - 1)),
+          };
+        return Math.max(0, Math.min(n - 1, staged.idx));
+      }
+      function setStaged(item, i) {
+        staged = {
+          songId: item.id,
+          idx: Math.max(0, Math.min(songSlides(item).length - 1, i)),
+        };
         renderAll();
       }
-    } catch (err) {
-      setStatus("State update failed: " + err.message);
-    }
-  }
 
-  async function setDsk(dskName, sceneName, visible) {
-    if (!obs) return;
-    try {
-      await obs.call("CallVendorRequest", {
-        vendorName: "downstream-keyer",
-        requestType: "dsk_select_scene",
-        requestData: { dsk_name: dskName, scene: visible ? sceneName : "" },
-      });
-    } catch (_) {}
-  }
+      function rundownPatch(item) {
+        const prevId = state.rundown?.active_item_id;
+        const prevStart = state.rundown?.started_at_ms;
+        const deltas = { ...(state.rundown?.completed_deltas_sec || {}) };
+        if (prevId && prevStart) {
+          const prevItem = (program.items || []).find((i) => i.id === prevId);
+          if (prevItem && prevItem.estimated_seconds)
+            deltas[prevId] =
+              Math.round((Date.now() - prevStart) / 1000) -
+              Number(prevItem.estimated_seconds);
+        }
+        return {
+          active_item_id: item.id,
+          started_at_ms: Date.now(),
+          completed_deltas_sec: deltas,
+        };
+      }
 
-  function currentItem() {
-    const items = Array.isArray(program.items) ? program.items : [];
-    return items.find((i) => i.id === selectedId) || items[0] || null;
-  }
+      async function showSpeaker(item, startSegment) {
+        const sec = Number(
+          item.auto_hide_seconds ??
+            program.settings?.default_speaker_hide_sec ??
+            20,
+        );
+        shownAt = Date.now();
+        hideAt = sec > 0 ? shownAt + sec * 1000 : 0;
+        const patch = {
+          speaker: {
+            name: item.name || "",
+            role: item.role || "",
+            style: program.settings?.default_speaker_style || "standard",
+            visible: true,
+            hide_at_ms: hideAt,
+          },
+          lyrics: { ...(state.lyrics || {}), visible: false },
+        };
+        if (startSegment) patch.rundown = rundownPatch(item);
+        await pushState(patch);
+        await setDsk(LYR_DSK(), "", false);
+        await setDsk(
+          SPK_DSK(),
+          program.settings?.scene_speaker || "Lower Thirds - Speakers",
+          true,
+        );
+      }
 
-  const SPK_DSK = () => program.settings?.dsk_speaker || "Speaker Names";
-  const LYR_DSK = () => program.settings?.dsk_lyrics || "Lyrics";
-  // every song ends with an implicit blank slide, so the last "Go Live" clears the lyrics
-  const songSlides = (item) => { const a = Array.isArray(item?.slides) ? item.slides : []; return a.length ? [...a, ""] : a; };
-  const liveIdx = (item) => (state.lyrics?.song_id === item.id && state.lyrics.visible ? Number(state.lyrics.slide_index || 0) : -1);
+      async function goLive() {
+        const item = currentItem();
+        if (!item) {
+          setStatus("No item selected.");
+          return;
+        }
+        const active = state.rundown?.active_item_id === item.id;
+        if (item.type === "speaker") {
+          await showSpeaker(item, !active);
+          setStatus(
+            active
+              ? "Name shown again; segment timer left running."
+              : "Live: " + (item.name || item.id),
+          );
+        } else if (item.type === "song") {
+          await takeSlide();
+        } else {
+          await pushState({ rundown: rundownPatch(item) });
+          setStatus("Live: " + (item.title || item.name || item.id));
+        }
+      }
 
-  function getStaged(item) {
-    const n = songSlides(item).length;
-    if (staged.songId !== item.id) staged = { songId: item.id, idx: Math.min(liveIdx(item) + 1, Math.max(0, n - 1)) };
-    return Math.max(0, Math.min(n - 1, staged.idx));
-  }
-  function setStaged(item, i) {
-    staged = { songId: item.id, idx: Math.max(0, Math.min(songSlides(item).length - 1, i)) };
-    renderAll();
-  }
+      async function takeSlide(advance = true) {
+        const item = currentItem();
+        if (!item || item.type !== "song" || !songSlides(item).length) return;
+        const idx = getStaged(item);
+        hideAt = 0;
+        const patch = {
+          speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 },
+          lyrics: {
+            text: songSlides(item)[idx] || "",
+            visible: true,
+            song_id: item.id,
+            slide_index: idx,
+          },
+        };
+        if (state.rundown?.active_item_id !== item.id)
+          patch.rundown = rundownPatch(item);
+        await pushState(patch);
+        await setDsk(SPK_DSK(), "", false);
+        await setDsk(
+          LYR_DSK(),
+          program.settings?.scene_lyrics || "Lower Thirds - Lyrics",
+          true,
+        );
+        setStaged(item, advance ? idx + 1 : idx);
+        setStatus(
+          `Live: ${item.title || item.id} — ${idx === songSlides(item).length - 1 ? "blank (lyrics cleared)" : `slide ${idx + 1} of ${songSlides(item).length - 1}`}`,
+        );
+      }
 
-  function rundownPatch(item) {
-    const prevId = state.rundown?.active_item_id;
-    const prevStart = state.rundown?.started_at_ms;
-    const deltas = { ...(state.rundown?.completed_deltas_sec || {}) };
-    if (prevId && prevStart) {
-      const prevItem = (program.items || []).find((i) => i.id === prevId);
-      if (prevItem && prevItem.estimated_seconds) deltas[prevId] = Math.round((Date.now() - prevStart) / 1000) - Number(prevItem.estimated_seconds);
-    }
-    return { active_item_id: item.id, started_at_ms: Date.now(), completed_deltas_sec: deltas };
-  }
+      async function stepSlide(delta) {
+        const item = currentItem();
+        if (!item || item.type !== "song" || !songSlides(item).length) return;
+        setStaged(item, getStaged(item) + delta);
+        if (el("auto-take").checked) await takeSlide(false);
+      }
 
-  async function showSpeaker(item, startSegment) {
-    const sec = Number(item.auto_hide_seconds ?? program.settings?.default_speaker_hide_sec ?? 20);
-    shownAt = Date.now();
-    hideAt = sec > 0 ? shownAt + sec * 1000 : 0;
-    const patch = {
-      speaker: { name: item.name || "", role: item.role || "", style: program.settings?.default_speaker_style || "standard", visible: true, hide_at_ms: hideAt },
-      lyrics: { ...(state.lyrics || {}), visible: false },
-    };
-    if (startSegment) patch.rundown = rundownPatch(item);
-    await pushState(patch);
-    await setDsk(LYR_DSK(), "", false);
-    await setDsk(SPK_DSK(), program.settings?.scene_speaker || "Lower Thirds - Speakers", true);
-  }
+      async function hideSpeaker() {
+        hideAt = 0;
+        await pushState({
+          speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 },
+        });
+        await setDsk(SPK_DSK(), "", false);
+        setStatus("Name hidden.");
+      }
 
-  async function goLive() {
-    const item = currentItem();
-    if (!item) { setStatus("No item selected."); return; }
-    const active = state.rundown?.active_item_id === item.id;
-    if (item.type === "speaker") {
-      await showSpeaker(item, !active);
-      setStatus(active ? "Name shown again; segment timer left running." : "Live: " + (item.name || item.id));
-    } else if (item.type === "song") {
-      await takeSlide();
-    } else {
-      await pushState({ rundown: rundownPatch(item) });
-      setStatus("Live: " + (item.title || item.name || item.id));
-    }
-  }
+      async function hideOverlay() {
+        hideAt = 0;
+        await pushState({
+          speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 },
+          lyrics: { ...(state.lyrics || {}), visible: false },
+        });
+        await setDsk(SPK_DSK(), "", false);
+        await setDsk(LYR_DSK(), "", false);
+        setStatus("Overlays hidden.");
+      }
 
-  async function takeSlide(advance = true) {
-    const item = currentItem();
-    if (!item || item.type !== "song" || !songSlides(item).length) return;
-    const idx = getStaged(item);
-    hideAt = 0;
-    const patch = {
-      speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 },
-      lyrics: { text: songSlides(item)[idx] || "", visible: true, song_id: item.id, slide_index: idx },
-    };
-    if (state.rundown?.active_item_id !== item.id) patch.rundown = rundownPatch(item);
-    await pushState(patch);
-    await setDsk(SPK_DSK(), "", false);
-    await setDsk(LYR_DSK(), program.settings?.scene_lyrics || "Lower Thirds - Lyrics", true);
-    setStaged(item, advance ? idx + 1 : idx);
-    setStatus(`Live: ${item.title || item.id} — ${idx === songSlides(item).length - 1 ? "blank (lyrics cleared)" : `slide ${idx + 1} of ${songSlides(item).length - 1}`}`);
-  }
+      function syncHide() {
+        pushState({
+          speaker: { ...(state.speaker || {}), hide_at_ms: hideAt },
+        });
+      }
+      function nudgeHide(sec) {
+        if (!state.speaker?.visible) return;
+        if (!hideAt) {
+          if (sec <= 0) return;
+          shownAt = Date.now();
+          hideAt = shownAt + sec * 1000;
+        } else hideAt += sec * 1000;
+        syncHide();
+      }
+      function setHideSeconds() {
+        const v = Number(el("ovl-sec").value);
+        if (!state.speaker?.visible || !(v > 0)) return;
+        shownAt = Date.now();
+        hideAt = shownAt + v * 1000;
+        syncHide();
+      }
+      function toggleHold() {
+        if (!state.speaker?.visible) return;
+        if (hideAt) hideAt = 0;
+        else {
+          shownAt = Date.now();
+          hideAt = shownAt + Number(el("ovl-sec").value || 20) * 1000;
+        }
+        syncHide();
+      }
+      function updateOverlayTimer() {
+        const vis = Boolean(state.speaker?.visible);
+        if (vis && hideAt && Date.now() >= hideAt) {
+          hideSpeaker();
+          return;
+        }
+        const st = el("ovl-status"),
+          fill = el("ovl-fill"),
+          hold = el("ovl-hold");
+        if (!vis) {
+          st.textContent = "Not showing";
+          fill.style.width = "0";
+          hold.textContent = "Hold";
+          return;
+        }
+        if (!hideAt) {
+          st.textContent = "Holding — no auto-hide";
+          fill.style.width = "100%";
+          hold.textContent = "Resume auto-hide";
+          return;
+        }
+        const rem = hideAt - Date.now();
+        hold.textContent = "Hold";
+        st.textContent = `Hides in ${fmt(Math.ceil(rem / 1000))}`;
+        fill.style.width =
+          Math.max(
+            0,
+            Math.min(100, (rem / Math.max(1, hideAt - shownAt)) * 100),
+          ) + "%";
+      }
 
-  async function stepSlide(delta) {
-    const item = currentItem();
-    if (!item || item.type !== "song" || !songSlides(item).length) return;
-    setStaged(item, getStaged(item) + delta);
-    if (el("auto-take").checked) await takeSlide(false);
-  }
+      function setTheme(node, style) {
+        node.classList.remove("th-christmas", "th-easter");
+        if (style === "christmas" || style === "easter")
+          node.classList.add("th-" + style);
+      }
 
-  async function hideSpeaker() {
-    hideAt = 0;
-    await pushState({ speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 } });
-    await setDsk(SPK_DSK(), "", false);
-    setStatus("Name hidden.");
-  }
+      function fitLyrics(id) {
+        const b = el(id),
+          h = b.parentElement.clientHeight;
+        if (!h) return;
+        const base = h * 0.052,
+          min = h * 0.028,
+          maxH = h * 0.2;
+        let f = base;
+        b.style.fontSize = f + "px";
+        while (b.scrollHeight > maxH + 1 && f > min) {
+          f -= h * 0.002;
+          b.style.fontSize = f + "px";
+        }
+      }
 
-  async function hideOverlay() {
-    hideAt = 0;
-    await pushState({
-      speaker: { ...(state.speaker || {}), visible: false, hide_at_ms: 0 },
-      lyrics: { ...(state.lyrics || {}), visible: false },
-    });
-    await setDsk(SPK_DSK(), "", false);
-    await setDsk(LYR_DSK(), "", false);
-    setStatus("Overlays hidden.");
-  }
+      function renderAll() {
+        if (!Array.isArray(program.items)) program.items = [];
+        const list = document.getElementById("rundown");
+        list.innerHTML = "";
 
-  function syncHide() { pushState({ speaker: { ...(state.speaker || {}), hide_at_ms: hideAt } }); }
-  function nudgeHide(sec) {
-    if (!state.speaker?.visible) return;
-    if (!hideAt) { if (sec <= 0) return; shownAt = Date.now(); hideAt = shownAt + sec * 1000; }
-    else hideAt += sec * 1000;
-    syncHide();
-  }
-  function setHideSeconds() {
-    const v = Number(el("ovl-sec").value);
-    if (!state.speaker?.visible || !(v > 0)) return;
-    shownAt = Date.now(); hideAt = shownAt + v * 1000; syncHide();
-  }
-  function toggleHold() {
-    if (!state.speaker?.visible) return;
-    if (hideAt) hideAt = 0;
-    else { shownAt = Date.now(); hideAt = shownAt + Number(el("ovl-sec").value || 20) * 1000; }
-    syncHide();
-  }
-  function updateOverlayTimer() {
-    const vis = Boolean(state.speaker?.visible);
-    if (vis && hideAt && Date.now() >= hideAt) { hideSpeaker(); return; }
-    const st = el("ovl-status"), fill = el("ovl-fill"), hold = el("ovl-hold");
-    if (!vis) { st.textContent = "Not showing"; fill.style.width = "0"; hold.textContent = "Hold"; return; }
-    if (!hideAt) { st.textContent = "Holding — no auto-hide"; fill.style.width = "100%"; hold.textContent = "Resume auto-hide"; return; }
-    const rem = hideAt - Date.now();
-    hold.textContent = "Hold";
-    st.textContent = `Hides in ${fmt(Math.ceil(rem / 1000))}`;
-    fill.style.width = Math.max(0, Math.min(100, (rem / Math.max(1, hideAt - shownAt)) * 100)) + "%";
-  }
+        if (!program.items.length) {
+          list.innerHTML = `<div class="item-meta">No items yet. Add a speaker or song below.</div>`;
+        } else {
+          if (!selectedId || !program.items.some((i) => i.id === selectedId))
+            selectedId = program.items[0].id;
+          const stD = hmToDate(program.settings?.service_start);
+          let cum = 0;
+          for (const item of program.items) {
+            const startSec = cum;
+            cum += Number(item.estimated_seconds || 0);
+            const timeEl = document.createElement("div");
+            timeEl.className = "item-time";
+            timeEl.title = "Target start";
+            timeEl.textContent = stD
+              ? clockFmt(new Date(stD.getTime() + startSec * 1000), false)
+              : "+" + fmtLong(startSec);
+            const div = document.createElement("div");
+            div.className = "item" + (item.id === selectedId ? " active" : "");
+            div.draggable = true;
+            div.addEventListener("dragstart", () => {
+              draggedId = item.id;
+            });
+            div.addEventListener("dragover", (e) => e.preventDefault());
+            div.addEventListener("drop", async (e) => {
+              e.preventDefault();
+              if (!draggedId || draggedId === item.id) return;
+              const from = program.items.findIndex((x) => x.id === draggedId);
+              const to = program.items.findIndex((x) => x.id === item.id);
+              if (from < 0 || to < 0) return;
+              const [moved] = program.items.splice(from, 1);
+              program.items.splice(to, 0, moved);
+              draggedId = null;
+              renderAll();
+              await persistProgram();
+            });
 
-  function setTheme(node, style) {
-    node.classList.remove("th-christmas", "th-easter");
-    if (style === "christmas" || style === "easter") node.classList.add("th-" + style);
-  }
+            const body = document.createElement("div");
+            body.className = "item-body";
+            const title = document.createElement("div");
+            title.className = "item-title";
+            title.textContent = item.title || item.name || item.id;
+            const meta = document.createElement("div");
+            meta.className = "item-meta";
+            const live =
+              state.rundown?.active_item_id === item.id ? " • LIVE" : "";
+            const sc = Array.isArray(item.slides)
+              ? ` • ${item.slides.length} slide${item.slides.length === 1 ? "" : "s"}`
+              : "";
+            meta.textContent = `${item.type || "item"} • ${fmt(item.estimated_seconds)}${sc}${live}`;
+            body.append(title, meta);
 
-  function fitLyrics(id) {
-    const b = el(id), h = b.parentElement.clientHeight;
-    if (!h) return;
-    const base = h * 0.052, min = h * 0.028, maxH = h * 0.2;
-    let f = base;
-    b.style.fontSize = f + "px";
-    while (b.scrollHeight > maxH + 1 && f > min) { f -= h * 0.002; b.style.fontSize = f + "px"; }
-  }
+            const del = document.createElement("button");
+            del.type = "button";
+            del.textContent = "✕";
+            del.style.margin = "0";
+            del.onclick = async (e) => {
+              e.stopPropagation();
+              program.items = program.items.filter((x) => x.id !== item.id);
+              renderAll();
+              await persistProgram();
+            };
 
-  function renderAll() {
-    if (!Array.isArray(program.items)) program.items = [];
-    const list = document.getElementById("rundown");
-    list.innerHTML = "";
+            div.append("⋮⋮", timeEl, body, del);
+            div.onclick = () => {
+              selectedId = item.id;
+              renderAll();
+            };
+            list.appendChild(div);
+          }
+        }
 
-    if (!program.items.length) {
-      list.innerHTML = `<div class="item-meta">No items yet. Add a speaker or song below.</div>`;
-    } else {
-      if (!selectedId || !program.items.some((i) => i.id === selectedId)) selectedId = program.items[0].id;
-      const stD = hmToDate(program.settings?.service_start);
-      let cum = 0;
-      for (const item of program.items) {
-        const startSec = cum;
-        cum += Number(item.estimated_seconds || 0);
-        const timeEl = document.createElement("div");
-        timeEl.className = "item-time";
-        timeEl.title = "Target start";
-        timeEl.textContent = stD ? clockFmt(new Date(stD.getTime() + startSec * 1000), false) : "+" + fmtLong(startSec);
-        const div = document.createElement("div");
-        div.className = "item" + (item.id === selectedId ? " active" : "");
-        div.draggable = true;
-        div.addEventListener("dragstart", () => { draggedId = item.id; });
-        div.addEventListener("dragover", (e) => e.preventDefault());
-        div.addEventListener("drop", async (e) => {
-          e.preventDefault();
-          if (!draggedId || draggedId === item.id) return;
-          const from = program.items.findIndex((x) => x.id === draggedId);
-          const to = program.items.findIndex((x) => x.id === item.id);
-          if (from < 0 || to < 0) return;
-          const [moved] = program.items.splice(from, 1);
-          program.items.splice(to, 0, moved);
-          draggedId = null;
-          renderAll();
-          await persistProgram();
+        const item = currentItem();
+        const slides = item?.type === "song" ? songSlides(item) : [];
+        el("lyric-controls").style.display = slides.length ? "block" : "none";
+        const sl = el("slide-list");
+        sl.innerHTML = "";
+        const stg = slides.length ? getStaged(item) : 0;
+        const lv = slides.length ? liveIdx(item) : -1;
+        slides.forEach((txt, i) => {
+          const c = document.createElement("div");
+          c.className =
+            "slide-card" +
+            (i === stg ? " staged" : "") +
+            (i === lv ? " live" : "");
+          c.textContent = txt || "(blank — clears lyrics)";
+          if (!txt) c.style.color = "var(--muted)";
+          const tag = document.createElement("span");
+          tag.className = "slide-tag";
+          tag.textContent =
+            `${i + 1}/${slides.length}` +
+            (i === lv ? " • LIVE" : "") +
+            (i === stg ? " • PREVIEW" : "");
+          c.appendChild(tag);
+          c.onclick = () => setStaged(item, i);
+          sl.appendChild(c);
         });
 
-        const body = document.createElement("div");
-        body.className = "item-body";
-        const title = document.createElement("div");
-        title.className = "item-title";
-        title.textContent = item.title || item.name || item.id;
-        const meta = document.createElement("div");
-        meta.className = "item-meta";
-        const live = state.rundown?.active_item_id === item.id ? " • LIVE" : "";
-        const sc = Array.isArray(item.slides) ? ` • ${item.slides.length} slide${item.slides.length === 1 ? "" : "s"}` : "";
-        meta.textContent = `${item.type || "item"} • ${fmt(item.estimated_seconds)}${sc}${live}`;
-        body.append(title, meta);
+        el("nx-name").textContent = "";
+        el("nx-role").textContent = "";
+        el("nx-lyrics").textContent = "";
+        el("nx-speaker").classList.remove("visible");
+        el("nx-lyrics").classList.remove("visible");
+        let label = "Select an item";
+        if (item?.type === "speaker") {
+          el("nx-name").textContent = item.name || "";
+          el("nx-role").textContent = item.role || "";
+          el("nx-speaker").classList.add("visible");
+          label = "Next: " + (item.name || item.id);
+        } else if (slides.length) {
+          el("nx-lyrics").textContent = slides[stg];
+          el("nx-lyrics").classList.add("visible");
+          label =
+            stg === slides.length - 1
+              ? "Blank (end of song)"
+              : `Slide ${stg + 1} of ${slides.length - 1}`;
+        }
+        el("preview-label").textContent = label;
+        const defStyle = program.settings?.default_speaker_style || "standard";
+        el("global-style").value = defStyle;
+        if (document.activeElement !== el("svc-start"))
+          el("svc-start").value = program.settings?.service_start || "";
+        if (document.activeElement !== el("svc-dur"))
+          el("svc-dur").value = program.settings?.service_duration_min || "";
+        const planTotal = (program.items || []).reduce(
+          (a, i) => a + Number(i.estimated_seconds || 0),
+          0,
+        );
+        const w0 = hmToDate(program.settings?.service_start),
+          w1 = windowEnd();
+        let pn = "Planned total " + fmtLong(planTotal);
+        if (w0 && w1 && w1 > w0) {
+          const win = Math.round((w1 - w0) / 1000),
+            d = win - planTotal;
+          pn +=
+            ` · window ${fmtLong(win)} · ` +
+            (Math.abs(d) < 30
+              ? "fits exactly"
+              : d > 0
+                ? fmtLong(d) + " to spare"
+                : fmtLong(-d) + " over");
+        }
+        el("plan-note").textContent = pn;
+        setTheme(el("nx-speaker"), defStyle);
+        setTheme(el("pv-speaker"), state.speaker?.style || defStyle);
 
-        const del = document.createElement("button");
-        del.type = "button";
-        del.textContent = "✕";
-        del.style.margin = "0";
-        del.onclick = async (e) => {
-          e.stopPropagation();
-          program.items = program.items.filter((x) => x.id !== item.id);
-          renderAll();
-          await persistProgram();
+        const spkVis = Boolean(state.speaker?.visible);
+        const lyrText = (state.lyrics?.text || "").trim();
+        const lyrVis = Boolean(state.lyrics?.visible && lyrText.length > 0);
+        document.getElementById("pv-name").textContent =
+          state.speaker?.name || "";
+        document.getElementById("pv-role").textContent =
+          state.speaker?.role || "";
+        document
+          .getElementById("pv-speaker")
+          .classList.toggle("visible", spkVis);
+        document.getElementById("pv-lyrics").textContent = lyrText;
+        document
+          .getElementById("pv-lyrics")
+          .classList.toggle("visible", lyrVis);
+        document.getElementById("preview-mode").textContent = spkVis
+          ? "Speaker Live"
+          : lyrVis
+            ? "Lyrics Live"
+            : "Idle";
+        fitLyrics("nx-lyrics");
+        fitLyrics("pv-lyrics");
+      }
+
+      function fmtLong(sec) {
+        const n = Math.max(0, Math.round(Number(sec || 0)));
+        const h = Math.floor(n / 3600);
+        return h
+          ? `${h}:${String(Math.floor((n % 3600) / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`
+          : fmt(n);
+      }
+      function windowEnd() {
+        const st = hmToDate(program.settings?.service_start),
+          mins = Number(program.settings?.service_duration_min || 0);
+        return st && mins > 0 ? new Date(st.getTime() + mins * 60000) : null;
+      }
+      function hmToDate(str) {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(str || "");
+        if (!m) return null;
+        const d = new Date();
+        d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+        return d;
+      }
+      const clockFmt = (d, secs) =>
+        d.toLocaleTimeString(
+          [],
+          secs
+            ? { hour: "numeric", minute: "2-digit", second: "2-digit" }
+            : { hour: "numeric", minute: "2-digit" },
+        );
+
+      function tickClocks() {
+        const items = Array.isArray(program.items) ? program.items : [];
+        const activeId = state.rundown?.active_item_id;
+        const started = state.rundown?.started_at_ms;
+        const activeItem = items.find((i) => i.id === activeId);
+        const est = Number(activeItem?.estimated_seconds || 0);
+        const elapsed =
+          activeId && started
+            ? Math.max(0, Math.floor((Date.now() - started) / 1000))
+            : 0;
+
+        const segEl = document.getElementById("seg-clock");
+        segEl.textContent = `${fmt(elapsed)} / ${fmt(est)}`;
+        segEl.classList.remove("warn", "over");
+        if (est > 0 && elapsed > est) segEl.classList.add("over");
+        else if (est > 0 && est - elapsed <= 60) segEl.classList.add("warn");
+
+        const completedSum = Object.values(
+          state.rundown?.completed_deltas_sec || {},
+        ).reduce((a, b) => a + Number(b || 0), 0);
+        const totalDelta =
+          completedSum + (activeId && est > 0 ? Math.max(0, elapsed - est) : 0);
+        const svc = el("svc-clock");
+        svc.classList.remove("over", "ahead");
+        if (Math.abs(totalDelta) < 5) svc.textContent = "On time";
+        else if (totalDelta > 0) {
+          svc.textContent = fmt(totalDelta) + " behind";
+          svc.classList.add("over");
+        } else {
+          svc.textContent = fmt(-totalDelta) + " ahead";
+          svc.classList.add("ahead");
+        }
+        updateOverlayTimer();
+
+        const nowD = new Date();
+        el("now-clock").textContent = clockFmt(nowD, true);
+        const st = hmToDate(program.settings?.service_start),
+          en = windowEnd();
+        const endEl = el("end-clock"),
+          note = el("proj-note");
+        endEl.classList.remove("warn", "over");
+        note.className = "mut";
+        if (!en) {
+          endEl.textContent = "—";
+          note.textContent = "Set a start time and length (by Add Speaker)";
+        } else {
+          const left = Math.round((en - nowD) / 1000);
+          endEl.textContent =
+            left >= 0 ? fmtLong(left) : "over " + fmtLong(-left);
+          if (left < 0) endEl.classList.add("over");
+          else if (left <= 300) endEl.classList.add("warn");
+          const idx = items.findIndex((i) => i.id === activeId);
+          const estOf = (i) => Number(i.estimated_seconds || 0);
+          let remaining,
+            base = nowD;
+          if (idx >= 0)
+            remaining =
+              Math.max(0, est - elapsed) +
+              items.slice(idx + 1).reduce((a, i) => a + estOf(i), 0);
+          else {
+            remaining = items.reduce((a, i) => a + estOf(i), 0);
+            if (st && st > nowD) base = st;
+          }
+          const proj = new Date(base.getTime() + remaining * 1000);
+          const diff = Math.round((proj - en) / 1000);
+          let txt =
+            `Finishes ~${clockFmt(proj)} (ends ${clockFmt(en)}): ` +
+            (Math.abs(diff) < 30
+              ? "on time"
+              : diff > 0
+                ? fmtLong(diff) + " over"
+                : fmtLong(-diff) + " to spare");
+          if (idx < 0 && st && st > nowD)
+            txt =
+              `Starts in ${fmtLong(Math.round((st - nowD) / 1000))} · ` + txt;
+          note.textContent = txt;
+          if (diff > 30) note.classList.add("over");
+        }
+      }
+
+      document.getElementById("tab-speaker").onclick = () => {
+        document.getElementById("tab-speaker").classList.add("primary");
+        document.getElementById("tab-song").classList.remove("primary");
+        document.getElementById("form-speaker").style.display = "block";
+        document.getElementById("form-song").style.display = "none";
+      };
+      document.getElementById("tab-song").onclick = () => {
+        document.getElementById("tab-song").classList.add("primary");
+        document.getElementById("tab-speaker").classList.remove("primary");
+        document.getElementById("form-song").style.display = "block";
+        document.getElementById("form-speaker").style.display = "none";
+      };
+
+      document.querySelectorAll(".chip").forEach((b) => {
+        b.onclick = () => {
+          const target = document.getElementById(b.dataset.target);
+          if (target) target.value = b.dataset.val;
         };
+      });
 
-        div.append("⋮⋮", timeEl, body, del);
-        div.onclick = () => { selectedId = item.id; renderAll(); };
-        list.appendChild(div);
-      }
-    }
+      document.getElementById("add-speaker-btn").onclick = async () => {
+        const name = document.getElementById("spk-name").value.trim();
+        const role = document.getElementById("spk-role").value.trim();
+        const est = Number(document.getElementById("spk-est").value || 300);
+        if (!name) {
+          setStatus("Enter a speaker name.");
+          return;
+        }
+        const id = "spk-" + Date.now().toString().slice(-5);
+        program.items.push({
+          id,
+          type: "speaker",
+          name,
+          role,
+          estimated_seconds: est,
+          auto_hide_seconds:
+            document.getElementById("spk-hide").value === ""
+              ? 20
+              : Number(document.getElementById("spk-hide").value),
+        });
+        selectedId = id;
+        document.getElementById("spk-name").value = "";
+        document.getElementById("spk-role").value = "";
+        renderAll();
+        await persistProgram();
+      };
 
-    const item = currentItem();
-    const slides = item?.type === "song" ? songSlides(item) : [];
-    el("lyric-controls").style.display = slides.length ? "block" : "none";
-    const sl = el("slide-list");
-    sl.innerHTML = "";
-    const stg = slides.length ? getStaged(item) : 0;
-    const lv = slides.length ? liveIdx(item) : -1;
-    slides.forEach((txt, i) => {
-      const c = document.createElement("div");
-      c.className = "slide-card" + (i === stg ? " staged" : "") + (i === lv ? " live" : "");
-      c.textContent = txt || "(blank — clears lyrics)";
-      if (!txt) c.style.color = "var(--muted)";
-      const tag = document.createElement("span");
-      tag.className = "slide-tag";
-      tag.textContent = `${i + 1}/${slides.length}` + (i === lv ? " • LIVE" : "") + (i === stg ? " • PREVIEW" : "");
-      c.appendChild(tag);
-      c.onclick = () => setStaged(item, i);
-      sl.appendChild(c);
-    });
+      document.getElementById("add-song-btn").onclick = async () => {
+        const title = document.getElementById("song-title").value.trim();
+        const est = Number(document.getElementById("song-est").value || 240);
+        const rawSlides = document.getElementById("song-slides").value.trim();
+        if (!title) {
+          setStatus("Enter a song title.");
+          return;
+        }
+        const slides = rawSlides
+          ? rawSlides
+              .split(/\n\s*\n/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [title];
+        const id = "song-" + Date.now().toString().slice(-5);
+        program.items.push({
+          id,
+          type: "song",
+          title,
+          estimated_seconds: est,
+          slides,
+        });
+        selectedId = id;
+        document.getElementById("song-title").value = "";
+        document.getElementById("song-slides").value = "";
+        renderAll();
+        await persistProgram();
+      };
 
-    el("nx-name").textContent = ""; el("nx-role").textContent = ""; el("nx-lyrics").textContent = "";
-    el("nx-speaker").classList.remove("visible"); el("nx-lyrics").classList.remove("visible");
-    let label = "Select an item";
-    if (item?.type === "speaker") {
-      el("nx-name").textContent = item.name || ""; el("nx-role").textContent = item.role || "";
-      el("nx-speaker").classList.add("visible");
-      label = "Next: " + (item.name || item.id);
-    } else if (slides.length) {
-      el("nx-lyrics").textContent = slides[stg];
-      el("nx-lyrics").classList.add("visible");
-      label = stg === slides.length - 1 ? "Blank (end of song)" : `Slide ${stg + 1} of ${slides.length - 1}`;
-    }
-    el("preview-label").textContent = label;
-    const defStyle = program.settings?.default_speaker_style || "standard";
-    el("global-style").value = defStyle;
-    if (document.activeElement !== el("svc-start")) el("svc-start").value = program.settings?.service_start || "";
-    if (document.activeElement !== el("svc-dur")) el("svc-dur").value = program.settings?.service_duration_min || "";
-    const planTotal = (program.items || []).reduce((a, i) => a + Number(i.estimated_seconds || 0), 0);
-    const w0 = hmToDate(program.settings?.service_start), w1 = windowEnd();
-    let pn = "Planned total " + fmtLong(planTotal);
-    if (w0 && w1 && w1 > w0) {
-      const win = Math.round((w1 - w0) / 1000), d = win - planTotal;
-      pn += ` · window ${fmtLong(win)} · ` + (Math.abs(d) < 30 ? "fits exactly" : d > 0 ? fmtLong(d) + " to spare" : fmtLong(-d) + " over");
-    }
-    el("plan-note").textContent = pn;
-    setTheme(el("nx-speaker"), defStyle);
-    setTheme(el("pv-speaker"), state.speaker?.style || defStyle);
+      document.getElementById("go-live-btn").onclick = goLive;
+      document.getElementById("hide-btn").onclick = hideOverlay;
+      document.getElementById("prev-slide").onclick = () => stepSlide(-1);
+      document.getElementById("next-slide").onclick = () => stepSlide(1);
+      document.getElementById("clear-lyrics").onclick = () =>
+        pushState({
+          lyrics: { ...(state.lyrics || {}), text: "", visible: false },
+        });
+      document.getElementById("save-yaml-btn").onclick = () =>
+        persistProgram(document.getElementById("yaml-editor").value);
 
-    const spkVis = Boolean(state.speaker?.visible);
-    const lyrText = (state.lyrics?.text || "").trim();
-    const lyrVis = Boolean(state.lyrics?.visible && lyrText.length > 0);
-    document.getElementById("pv-name").textContent = state.speaker?.name || "";
-    document.getElementById("pv-role").textContent = state.speaker?.role || "";
-    document.getElementById("pv-speaker").classList.toggle("visible", spkVis);
-    document.getElementById("pv-lyrics").textContent = lyrText;
-    document.getElementById("pv-lyrics").classList.toggle("visible", lyrVis);
-    document.getElementById("preview-mode").textContent = spkVis ? "Speaker Live" : lyrVis ? "Lyrics Live" : "Idle";
-    fitLyrics("nx-lyrics"); fitLyrics("pv-lyrics");
-  }
+      document.getElementById("png-input").onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        await fetch("/api/upload-png", { method: "POST", body: file });
+        setStatus("Uploaded PNG.");
+      };
 
-  function fmtLong(sec) {
-    const n = Math.max(0, Math.round(Number(sec || 0)));
-    const h = Math.floor(n / 3600);
-    return h ? `${h}:${String(Math.floor((n % 3600) / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}` : fmt(n);
-  }
-  function windowEnd() {
-    const st = hmToDate(program.settings?.service_start), mins = Number(program.settings?.service_duration_min || 0);
-    return st && mins > 0 ? new Date(st.getTime() + mins * 60000) : null;
-  }
-  function hmToDate(str) {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(str || "");
-    if (!m) return null;
-    const d = new Date();
-    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
-    return d;
-  }
-  const clockFmt = (d, secs) => d.toLocaleTimeString([], secs ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });
+      el("global-style").onchange = async (e) => {
+        program.settings = {
+          ...(program.settings || {}),
+          default_speaker_style: e.target.value,
+        };
+        if (state.speaker?.visible)
+          await pushState({
+            speaker: { ...(state.speaker || {}), style: e.target.value },
+          });
+        renderAll();
+        await persistProgram();
+      };
+      const saveSchedule = async () => {
+        program.settings = {
+          ...(program.settings || {}),
+          service_start: el("svc-start").value,
+          service_duration_min: Number(el("svc-dur").value) || 0,
+        };
+        renderAll();
+        await persistProgram();
+      };
+      el("svc-start").onchange = saveSchedule;
+      el("svc-dur").onchange = saveSchedule;
+      el("take-slide").onclick = () => takeSlide();
+      el("slide-list").ondblclick = () => takeSlide();
+      el("ovl-m5").onclick = () => nudgeHide(-5);
+      el("ovl-p5").onclick = () => nudgeHide(5);
+      el("ovl-p15").onclick = () => nudgeHide(15);
+      el("ovl-hold").onclick = toggleHold;
+      el("ovl-set").onclick = setHideSeconds;
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (b) b.blur();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.target.closest("input, textarea, select, button")) return;
+        const item = currentItem();
+        if (!item || item.type !== "song") return;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          stepSlide(1);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          stepSlide(-1);
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          takeSlide();
+        }
+      });
 
-  function tickClocks() {
-    const items = Array.isArray(program.items) ? program.items : [];
-    const activeId = state.rundown?.active_item_id;
-    const started = state.rundown?.started_at_ms;
-    const activeItem = items.find((i) => i.id === activeId);
-    const est = Number(activeItem?.estimated_seconds || 0);
-    const elapsed = (activeId && started) ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
+      el("load-yaml-btn").onclick = () => el("yaml-file").click();
+      el("yaml-file").onchange = async (e) => {
+        const file = e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        const text = await file.text();
+        el("yaml-editor").value = text;
+        await persistProgram(text);
+        selectedId = program.items?.[0]?.id || null;
+        renderAll();
+        setStatus(`Loaded ${file.name} and saved it as the current program.`);
+      };
+      el("saveas-yaml-btn").onclick = async () => {
+        const text = el("yaml-editor").value;
+        const name = "program.yaml";
+        try {
+          if (window.showSaveFilePicker) {
+            const h = await showSaveFilePicker({
+              suggestedName: name,
+              types: [
+                {
+                  description: "YAML",
+                  accept: { "text/yaml": [".yaml", ".yml"] },
+                },
+              ],
+            });
+            const w = await h.createWritable();
+            await w.write(text);
+            await w.close();
+            setStatus("Saved " + h.name);
+            return;
+          }
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "text/yaml" }));
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        setStatus("Downloaded " + name);
+      };
 
-    const segEl = document.getElementById("seg-clock");
-    segEl.textContent = `${fmt(elapsed)} / ${fmt(est)}`;
-    segEl.classList.remove("warn", "over");
-    if (est > 0 && elapsed > est) segEl.classList.add("over");
-    else if (est > 0 && est - elapsed <= 60) segEl.classList.add("warn");
-
-    const completedSum = Object.values(state.rundown?.completed_deltas_sec || {}).reduce((a, b) => a + Number(b || 0), 0);
-    const totalDelta = completedSum + ((activeId && est > 0) ? Math.max(0, elapsed - est) : 0);
-    const svc = el("svc-clock");
-    svc.classList.remove("over", "ahead");
-    if (Math.abs(totalDelta) < 5) svc.textContent = "On time";
-    else if (totalDelta > 0) { svc.textContent = fmt(totalDelta) + " behind"; svc.classList.add("over"); }
-    else { svc.textContent = fmt(-totalDelta) + " ahead"; svc.classList.add("ahead"); }
-    updateOverlayTimer();
-
-    const nowD = new Date();
-    el("now-clock").textContent = clockFmt(nowD, true);
-    const st = hmToDate(program.settings?.service_start), en = windowEnd();
-    const endEl = el("end-clock"), note = el("proj-note");
-    endEl.classList.remove("warn", "over");
-    note.className = "mut";
-    if (!en) { endEl.textContent = "—"; note.textContent = "Set a start time and length (by Add Speaker)"; }
-    else {
-      const left = Math.round((en - nowD) / 1000);
-      endEl.textContent = left >= 0 ? fmtLong(left) : "over " + fmtLong(-left);
-      if (left < 0) endEl.classList.add("over"); else if (left <= 300) endEl.classList.add("warn");
-      const idx = items.findIndex((i) => i.id === activeId);
-      const estOf = (i) => Number(i.estimated_seconds || 0);
-      let remaining, base = nowD;
-      if (idx >= 0) remaining = Math.max(0, est - elapsed) + items.slice(idx + 1).reduce((a, i) => a + estOf(i), 0);
-      else { remaining = items.reduce((a, i) => a + estOf(i), 0); if (st && st > nowD) base = st; }
-      const proj = new Date(base.getTime() + remaining * 1000);
-      const diff = Math.round((proj - en) / 1000);
-      let txt = `Finishes ~${clockFmt(proj)} (ends ${clockFmt(en)}): ` + (Math.abs(diff) < 30 ? "on time" : diff > 0 ? fmtLong(diff) + " over" : fmtLong(-diff) + " to spare");
-      if (idx < 0 && st && st > nowD) txt = `Starts in ${fmtLong(Math.round((st - nowD) / 1000))} · ` + txt;
-      note.textContent = txt;
-      if (diff > 30) note.classList.add("over");
-    }
-  }
-
-  document.getElementById("tab-speaker").onclick = () => {
-    document.getElementById("tab-speaker").classList.add("primary");
-    document.getElementById("tab-song").classList.remove("primary");
-    document.getElementById("form-speaker").style.display = "block";
-    document.getElementById("form-song").style.display = "none";
-  };
-  document.getElementById("tab-song").onclick = () => {
-    document.getElementById("tab-song").classList.add("primary");
-    document.getElementById("tab-speaker").classList.remove("primary");
-    document.getElementById("form-song").style.display = "block";
-    document.getElementById("form-speaker").style.display = "none";
-  };
-
-  document.querySelectorAll(".chip").forEach((b) => {
-    b.onclick = () => {
-      const target = document.getElementById(b.dataset.target);
-      if (target) target.value = b.dataset.val;
-    };
-  });
-
-  document.getElementById("add-speaker-btn").onclick = async () => {
-    const name = document.getElementById("spk-name").value.trim();
-    const role = document.getElementById("spk-role").value.trim();
-    const est = Number(document.getElementById("spk-est").value || 300);
-    if (!name) { setStatus("Enter a speaker name."); return; }
-    const id = "spk-" + Date.now().toString().slice(-5);
-    program.items.push({ id, type: "speaker", name, role, estimated_seconds: est, auto_hide_seconds: (document.getElementById("spk-hide").value === "" ? 20 : Number(document.getElementById("spk-hide").value)) });
-    selectedId = id;
-    document.getElementById("spk-name").value = "";
-    document.getElementById("spk-role").value = "";
-    renderAll();
-    await persistProgram();
-  };
-
-  document.getElementById("add-song-btn").onclick = async () => {
-    const title = document.getElementById("song-title").value.trim();
-    const est = Number(document.getElementById("song-est").value || 240);
-    const rawSlides = document.getElementById("song-slides").value.trim();
-    if (!title) { setStatus("Enter a song title."); return; }
-    const slides = rawSlides ? rawSlides.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean) : [title];
-    const id = "song-" + Date.now().toString().slice(-5);
-    program.items.push({ id, type: "song", title, estimated_seconds: est, slides });
-    selectedId = id;
-    document.getElementById("song-title").value = "";
-    document.getElementById("song-slides").value = "";
-    renderAll();
-    await persistProgram();
-  };
-
-  document.getElementById("go-live-btn").onclick = goLive;
-  document.getElementById("hide-btn").onclick = hideOverlay;
-  document.getElementById("prev-slide").onclick = () => stepSlide(-1);
-  document.getElementById("next-slide").onclick = () => stepSlide(1);
-  document.getElementById("clear-lyrics").onclick = () => pushState({ lyrics: { ...(state.lyrics || {}), text: "", visible: false } });
-  document.getElementById("save-yaml-btn").onclick = () => persistProgram(document.getElementById("yaml-editor").value);
-
-  document.getElementById("png-input").onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    await fetch("/api/upload-png", { method: "POST", body: file });
-    setStatus("Uploaded PNG.");
-  };
-
-  el("global-style").onchange = async (e) => {
-    program.settings = { ...(program.settings || {}), default_speaker_style: e.target.value };
-    if (state.speaker?.visible) await pushState({ speaker: { ...(state.speaker || {}), style: e.target.value } });
-    renderAll();
-    await persistProgram();
-  };
-  const saveSchedule = async () => {
-    program.settings = { ...(program.settings || {}), service_start: el("svc-start").value, service_duration_min: Number(el("svc-dur").value) || 0 };
-    renderAll();
-    await persistProgram();
-  };
-  el("svc-start").onchange = saveSchedule;
-  el("svc-dur").onchange = saveSchedule;
-  el("take-slide").onclick = () => takeSlide();
-  el("slide-list").ondblclick = () => takeSlide();
-  el("ovl-m5").onclick = () => nudgeHide(-5);
-  el("ovl-p5").onclick = () => nudgeHide(5);
-  el("ovl-p15").onclick = () => nudgeHide(15);
-  el("ovl-hold").onclick = toggleHold;
-  el("ovl-set").onclick = setHideSeconds;
-  document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) b.blur(); });
-  document.addEventListener("keydown", (e) => {
-    if (e.target.closest("input, textarea, select, button")) return;
-    const item = currentItem();
-    if (!item || item.type !== "song") return;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); stepSlide(1); }
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); stepSlide(-1); }
-    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); takeSlide(); }
-  });
-
-  el("load-yaml-btn").onclick = () => el("yaml-file").click();
-  el("yaml-file").onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    const text = await file.text();
-    el("yaml-editor").value = text;
-    await persistProgram(text);
-    selectedId = program.items?.[0]?.id || null;
-    renderAll();
-    setStatus(`Loaded ${file.name} and saved it as the current program.`);
-  };
-  el("saveas-yaml-btn").onclick = async () => {
-    const text = el("yaml-editor").value;
-    const name = "program.yaml";
-    try {
-      if (window.showSaveFilePicker) {
-        const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: "YAML", accept: { "text/yaml": [".yaml", ".yml"] } }] });
-        const w = await h.createWritable();
-        await w.write(text);
-        await w.close();
-        setStatus("Saved " + h.name);
-        return;
-      }
-    } catch (err) {
-      if (err.name === "AbortError") return;
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type: "text/yaml" }));
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    setStatus("Downloaded " + name);
-  };
-
-  setInterval(tickClocks, 250);
-  (async function boot() {
-    try {
-      const res = await fetch("/api/program");
-      const json = await res.json();
-      if (json.data) program = json.data;
-      if (json.state) state = json.state;
-      if (state.speaker?.visible && Number(state.speaker.hide_at_ms) > 0) { hideAt = Number(state.speaker.hide_at_ms); shownAt = Date.now(); }
-      document.getElementById("yaml-editor").value = json.yaml || toYamlString(program);
-      selectedId = state.rundown?.active_item_id || program.items?.[0]?.id || null;
-    } catch (err) {
-      setStatus("Load warning: " + err.message);
-    }
-    renderAll();
-    tickClocks();
-    if (obs && program.settings?.obs_ws_url) {
-      try { await obs.connect(program.settings.obs_ws_url, program.settings.obs_ws_password || ""); } catch (_) {}
-    }
-  })();
-</script>
-</body>
+      setInterval(tickClocks, 250);
+      (async function boot() {
+        try {
+          const res = await fetch("/api/program");
+          const json = await res.json();
+          if (json.data) program = json.data;
+          if (json.state) state = json.state;
+          if (state.speaker?.visible && Number(state.speaker.hide_at_ms) > 0) {
+            hideAt = Number(state.speaker.hide_at_ms);
+            shownAt = Date.now();
+          }
+          document.getElementById("yaml-editor").value =
+            json.yaml || toYamlString(program);
+          selectedId =
+            state.rundown?.active_item_id || program.items?.[0]?.id || null;
+        } catch (err) {
+          setStatus("Load warning: " + err.message);
+        }
+        renderAll();
+        tickClocks();
+        if (obs && program.settings?.obs_ws_url) {
+          try {
+            await obs.connect(
+              program.settings.obs_ws_url,
+              program.settings.obs_ws_password || "",
+            );
+          } catch (_) {}
+        }
+      })();
+    </script>
+  </body>
 </html>

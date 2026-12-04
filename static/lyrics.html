@@ -1,63 +1,76 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<style>
-  html, body {
-    margin: 0; padding: 0; width: 1920px; height: 1080px;
-    background: transparent; overflow: hidden;
-    font-family: system-ui, -apple-system, sans-serif;
-  }
-  /* Text stays inside the 5% safe margins (96px sides, 54px bottom).
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1920px;
+        height: 1080px;
+        background: transparent;
+        overflow: hidden;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      /* Text stays inside the 5% safe margins (96px sides, 54px bottom).
      Sized for 2 lines at ~5% of frame height; shrinks automatically if a slide needs more. */
-  .bar {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    background: #000000;
-    color: #ffffff;
-    text-align: center;
-    padding: 16px 96px 54px;
-    box-sizing: border-box;
-    font-size: 56px;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: pre-line;
-    overflow: hidden;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-  .bar.visible {
-    opacity: 1;
-  }
-</style>
-</head>
-<body>
-  <div class="bar" id="bar"></div>
-<script>
-  const bar = document.getElementById("bar");
-  const BASE = 56, MIN = 30, MAX_H = 218; // MAX_H = padding (70) + 2 lines at BASE (146)
+      .bar {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: #000000;
+        color: #ffffff;
+        text-align: center;
+        padding: 16px 96px 54px;
+        box-sizing: border-box;
+        font-size: 56px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: pre-line;
+        overflow: hidden;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
+      .bar.visible {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar" id="bar"></div>
+    <script>
+      const bar = document.getElementById("bar");
+      const BASE = 56,
+        MIN = 30,
+        MAX_H = 218; // MAX_H = padding (70) + 2 lines at BASE (146)
 
-  function fit() {
-    let f = BASE;
-    bar.style.fontSize = f + "px";
-    while (bar.scrollHeight > MAX_H && f > MIN) {
-      f -= 2;
-      bar.style.fontSize = f + "px";
-    }
-  }
+      function fit() {
+        let f = BASE;
+        bar.style.fontSize = f + "px";
+        while (bar.scrollHeight > MAX_H && f > MIN) {
+          f -= 2;
+          bar.style.fontSize = f + "px";
+        }
+      }
 
-  const src = new EventSource("/events");
-  src.onmessage = (e) => {
-    const s = JSON.parse(e.data);
-    const text = (s.lyrics?.text || "").trim();
-    if (bar.textContent !== text) {
-      bar.textContent = text;
-      fit();
-    }
-    bar.classList.toggle("visible", Boolean(s.lyrics?.visible && text.length > 0));
-  };
-</script>
-</body>
+      const src = new EventSource("/events");
+      src.onmessage = (e) => {
+        const s = JSON.parse(e.data);
+        const text = (s.lyrics?.text || "").trim();
+        if (bar.textContent !== text) {
+          bar.textContent = text;
+          fit();
+        }
+        bar.classList.toggle(
+          "visible",
+          Boolean(s.lyrics?.visible && text.length > 0),
+        );
+      };
+    </script>
+  </body>
 </html>
