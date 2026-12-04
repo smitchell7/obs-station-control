@@ -495,6 +495,7 @@
             <div class="mut" id="proj-note"></div>
           </div>
           <div style="margin-left: auto">
+            <button type="button" id="next-preview-btn">Next Preview</button>
             <button type="button" class="primary" id="go-live-btn">
               Go Live
             </button>
@@ -980,6 +981,22 @@
           SPK_DSK(),
           program.settings?.scene_speaker || "Lower Thirds - Speakers",
           true,
+        );
+      }
+
+      function nextPreview() {
+        const items = Array.isArray(program.items) ? program.items : [];
+        if (!items.length) {
+          setStatus("No items in program.");
+          return;
+        }
+        const idx = items.findIndex((i) => i.id === selectedId);
+        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, items.length - 1);
+        selectedId = items[nextIdx].id;
+        renderAll();
+        setStatus(
+          "Preview: " +
+            (items[nextIdx].title || items[nextIdx].name || items[nextIdx].id),
         );
       }
 
@@ -1501,6 +1518,7 @@
 
       document.getElementById("go-live-btn").onclick = goLive;
       document.getElementById("hide-btn").onclick = hideOverlay;
+      document.getElementById("next-preview-btn").onclick = nextPreview;
       document.getElementById("prev-slide").onclick = () => stepSlide(-1);
       document.getElementById("next-slide").onclick = () => stepSlide(1);
       document.getElementById("clear-lyrics").onclick = () =>
