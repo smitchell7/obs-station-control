@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Camera Monitor</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f1115;
+    color: #f3f4f6;
+    margin: 0;
+    padding: 20px;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .cams {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .cam-card {
+    background: #181c24;
+    border: 3px solid #2b3240;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .cam-card.live {
+    border-color: #ef4444;
+  }
+  .cam-card.selected {
+    box-shadow: 0 0 0 3px #38bdf8;
+  }
+  .cam-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .badges {
+    display: flex;
+    gap: 6px;
+  }
+  .badge {
+    display: none;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+  }
+  .badge.live-badge {
+    background: #ef4444;
+    color: #ffffff;
+  }
+  .badge.sel-badge {
+    background: #0284c7;
+    color: #ffffff;
+  }
+  .cam-card.live .live-badge {
+    display: inline-block;
+  }
+  .cam-card.selected .sel-badge {
+    display: inline-block;
+  }
+  .cam-card img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: #000000;
+    border-radius: 6px;
+    display: block;
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  button {
+    background: #232936;
+    color: #f3f4f6;
+    border: 1px solid #3a4356;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #2e3748;
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/obs-websocket-js@5.0.6/dist/obs-ws.global.min.js"></script>
+</head>
+<body>
+  <div class="top">
+    <h2>Camera Monitor</h2>
+    <span id="status">Connecting...</span>
+  </div>
+
+  <div class="cams" id="cams"></div>
+  <div class="presets" id="presets"></div>
+
+<script>
+  const obs = new OBSWebSocket();
+  const statusEl = document.getElementById("status");
+  let settings = {};
+  let cameras = [];
+  let selectedCameraId = "cam1";
+  let liveSceneName = "";
+  let isPolling = false;
+
+  function renderCards() {
+    const wrap = document.getElementById("cams");
+    wrap.innerHTML = "";
+
+    for (const cam of cameras) {
+      const isLive = Boolean(cam.scene && cam.scene === liveSceneName);
+      const isSelected = cam.id === selectedCameraId;
+
+      const card = document.createElement("div");
+      card.className = `cam-card${isLive ? " live" : ""}${isSelected ? " selected" : ""}`;
+      card.innerHTML = `
+        <div class="cam-header">
+          <strong>${cam.label || cam.source || cam.id}</strong>
+          <div class="badges">
+            <span class="badge live-badge">LIVE</span>
+            <span class="badge sel-badge">SELECTED</span>
+          </div>
+        </div>
+        <img id="img-${cam.id}" alt="${cam.label || cam.source || cam.id} preview" />
+      `;
+      wrap.appendChild(card);
+    }
+  }
+
+  async function pollPreviews() {
+    if (isPolling) return;
+    isPolling = true;
+    try {
+      const sceneResp = await obs.call("GetCurrentProgramScene");
+      liveSceneName = sceneResp.currentProgramSceneName || "";
+      renderCards();
+
+      for (const cam of cameras) {
+        if (!cam.source) continue;
+        const shot = await obs.call("GetSourceScreenshot", {
+          sourceName: cam.source,
+          imageFormat: "jpeg",
+          imageWidth: 480,
+          imageQuality: 60,
+        });
+        const img = document.getElementById(`img-${cam.id}`);
+        if (img) img.src = shot.imageData;
+      }
+    } catch (_) {
+    } finally {
+      isPolling = false;
+    }
+  }
+
+  const evtSource = new EventSource("/events");
+  evtSource.onmessage = (e) => {
+    const s = JSON.parse(e.data);
+    if (s.selected_camera_id && s.selected_camera_id !== selectedCameraId) {
+      selectedCameraId = s.selected_camera_id;
+      renderCards();
+    }
+  };
+
+  async function init() {
+    const res = await fetch("/api/program");
+    const json = await res.json();
+    settings = json.data.settings || {};
+    cameras = Array.isArray(settings.cameras) ? settings.cameras : [];
+    selectedCameraId = json.state?.selected_camera_id || (cameras[0] && cameras[0].id) || "cam1";
+    renderCards();
+
+    const presetWrap = document.getElementById("presets");
+    for (const p of (settings.presets || [])) {
+      const btn = document.createElement("button");
+      btn.textContent = p.label;
+      btn.onclick = async () => {
+        if (p.scene) await obs.call("SetCurrentProgramScene", { sceneName: p.scene });
+        if (p.hotkey) await obs.call("TriggerHotkeyByName", { hotkeyName: p.hotkey });
+      };
+      presetWrap.appendChild(btn);
+    }
+
+    try {
+      await obs.connect(settings.obs_ws_url || "ws://127.0.0.1:4455", settings.obs_ws_password || "");
+      statusEl.textContent = "OBS Connected (100 ms poll)";
+      setInterval(pollPreviews, 100);
+    } catch (err) {
+      statusEl.textContent = "OBS Offline: " + err.message;
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>

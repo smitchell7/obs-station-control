@@ -1,0 +1,10 @@
+services:
+  station:
+    build: .
+    container_name: obs-station-control
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./program.yaml:/app/program.yaml
+      - ./static:/app/static
