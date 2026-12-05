@@ -20,10 +20,18 @@
         justify-content: space-between;
         align-items: center;
         margin-bottom: 16px;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .top-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
       }
       .cams {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
         gap: 16px;
         margin-bottom: 20px;
       }
@@ -32,23 +40,41 @@
         border: 3px solid #2b3240;
         border-radius: 10px;
         padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      /* Live (program) = red; Selected (PTZ dock / joystick) = green */
+      .cam-card.selected {
+        border-color: #22c55e;
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35);
       }
       .cam-card.live {
         border-color: #ef4444;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
       }
-      .cam-card.selected {
-        box-shadow: 0 0 0 3px #38bdf8;
+      /* Both: red outer (live wins for border), green ring for selected */
+      .cam-card.live.selected {
+        border-color: #ef4444;
+        box-shadow:
+          0 0 0 2px rgba(239, 68, 68, 0.45),
+          0 0 0 5px rgba(34, 197, 94, 0.35);
       }
       .cam-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 8px;
-        margin-bottom: 8px;
+      }
+      .cam-sub {
+        font-size: 0.75rem;
+        color: #9ca3af;
+        margin-top: -4px;
       }
       .badges {
         display: flex;
         gap: 6px;
+        flex-wrap: wrap;
       }
       .badge {
         display: none;
@@ -60,32 +86,197 @@
       }
       .badge.live-badge {
         background: #ef4444;
-        color: #ffffff;
+        color: #fff;
       }
       .badge.sel-badge {
-        background: #0284c7;
-        color: #ffffff;
+        background: #16a34a;
+        color: #fff;
       }
-      .cam-card.live .live-badge {
+      .badge.ptz-badge {
+        background: #334155;
+        color: #e2e8f0;
         display: inline-block;
       }
+      .cam-card.live .live-badge,
       .cam-card.selected .sel-badge {
         display: inline-block;
+      }
+      .preview-wrap {
+        position: relative;
+        width: 100%;
+        border-radius: 6px;
+        overflow: hidden;
+        touch-action: none;
+      }
+      .preview-wrap.vector-active {
+        cursor: crosshair;
+        outline: 2px solid #22c55e;
       }
       .cam-card img {
         width: 100%;
         aspect-ratio: 16 / 9;
         object-fit: cover;
-        background: #000000;
+        background: #000;
         border-radius: 6px;
         display: block;
       }
-      .presets {
+      .vector-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: none;
+      }
+      .preview-wrap.vector-active .vector-overlay,
+      .preview-wrap.vector-dragging .vector-overlay {
+        display: block;
+      }
+      .vector-overlay svg {
+        width: 100%;
+        height: 100%;
+      }
+      .space-hint {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        font-size: 0.7rem;
+        background: rgba(0, 0, 0, 0.55);
+        color: #e5e7eb;
+        padding: 3px 8px;
+        border-radius: 6px;
+        pointer-events: none;
+      }
+      .ptz-presets {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 6px;
+        align-content: flex-start;
+        align-items: flex-start;
+        flex: 1 1 auto;
+        min-width: 80px;
+        min-height: 48px;
+        max-height: 100%;
+        overflow: auto;
+        padding: 4px;
+        border: 1px dashed #2b3240;
+        border-radius: 8px;
+        box-sizing: border-box;
       }
-      button {
+      .ptz-presets button {
+        font-size: 0.8rem;
+        padding: 6px 10px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .ptz-splitter {
+        flex: 0 0 6px;
+        width: 6px;
+        align-self: stretch;
+        cursor: col-resize;
+        border-radius: 4px;
+        background: #2b3240;
+        position: relative;
+      }
+      .ptz-splitter:hover,
+      .ptz-splitter.dragging {
+        background: #38bdf8;
+      }
+      .ptz-splitter::after {
+        content: "";
+        position: absolute;
+        inset: -4px -2px;
+      }
+      .ptz-right {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex: 0 0 auto;
+        min-width: 120px;
+      }
+      .compass-shell {
+        position: relative;
+        width: var(--compass-size, 140px);
+        height: var(--compass-size, 140px);
+        flex-shrink: 0;
+      }
+      .compass {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        touch-action: none;
+        user-select: none;
+      }
+      .compass svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .compass.live-drag {
+        outline: 2px solid #38bdf8;
+        border-radius: 50%;
+      }
+      .compass.engaged {
+        outline: 2px solid #22c55e;
+        border-radius: 50%;
+      }
+      .compass-resize {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 14px;
+        height: 14px;
+        cursor: nwse-resize;
+        background: linear-gradient(135deg, transparent 50%, #64748b 50%);
+        border-radius: 0 0 4px 0;
+        z-index: 2;
+      }
+      .compass-resize:hover {
+        background: linear-gradient(135deg, transparent 50%, #38bdf8 50%);
+      }
+      .compass-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 100px;
+      }
+      .compass-meta .readout {
+        font-size: 0.75rem;
+        color: #9ca3af;
+        font-variant-numeric: tabular-nums;
+      }
+      .compass-meta .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .ptz-controls-row {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 8px;
+        align-items: stretch;
+        min-height: var(--controls-height, 160px);
+        height: var(--controls-height, auto);
+        resize: vertical;
+        overflow: auto;
+        padding-bottom: 4px;
+      }
+      .ptz-controls-row.resizing {
+        user-select: none;
+      }
+      .ptz-zoom-focus {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ptz-zoom-focus .row {
+        display: flex;
+        gap: 6px;
+      }
+      .ptz-speed {
+        font-size: 0.75rem;
+        color: #9ca3af;
+      }
+      button,
+      select {
         background: #232936;
         color: #f3f4f6;
         border: 1px solid #3a4356;
@@ -93,9 +284,126 @@
         padding: 10px 16px;
         font-size: 0.95rem;
         cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      button {
+        touch-action: none;
       }
       button:hover {
         background: #2e3748;
+      }
+      button:active,
+      button.active {
+        background: #0ea5e9;
+        border-color: #38bdf8;
+      }
+      button.primary {
+        background: #0369a1;
+        border-color: #0ea5e9;
+      }
+      button.primary:hover {
+        background: #0284c7;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      select {
+        cursor: pointer;
+        max-width: 100%;
+      }
+      .presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .muted {
+        color: #9ca3af;
+        font-size: 0.8rem;
+      }
+      .no-ptz {
+        color: #6b7280;
+        font-size: 0.8rem;
+        font-style: italic;
+      }
+
+      /* Pairing panel */
+      .pair-panel {
+        display: none;
+        background: #181c24;
+        border: 1px solid #3a4356;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 20px;
+      }
+      .pair-panel.open {
+        display: block;
+      }
+      .pair-panel h3 {
+        margin: 0 0 12px;
+        font-size: 1.1rem;
+      }
+      .pair-grid {
+        display: grid;
+        gap: 10px;
+      }
+      .pair-row {
+        display: grid;
+        grid-template-columns: auto 1fr auto 1.2fr auto;
+        gap: 10px;
+        align-items: center;
+        padding: 10px;
+        background: #0f1115;
+        border-radius: 8px;
+        border: 1px solid #2b3240;
+      }
+      .pair-row.dragging {
+        opacity: 0.5;
+        border-color: #38bdf8;
+      }
+      .pair-row.drag-over {
+        border-color: #22c55e;
+        box-shadow: 0 0 0 1px #22c55e;
+      }
+      .drag-handle {
+        cursor: grab;
+        color: #6b7280;
+        font-size: 1.1rem;
+        padding: 4px 6px;
+        user-select: none;
+        line-height: 1;
+      }
+      .drag-handle:active {
+        cursor: grabbing;
+      }
+      .pair-row .match-hint {
+        font-size: 0.7rem;
+        color: #86efac;
+      }
+      .pair-row .match-hint.weak {
+        color: #fbbf24;
+      }
+      .pair-row .match-hint.none {
+        color: #6b7280;
+      }
+      .pair-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      .pair-help {
+        font-size: 0.85rem;
+        color: #9ca3af;
+        margin-bottom: 12px;
+        line-height: 1.4;
+      }
+      @media (max-width: 720px) {
+        .pair-row {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/obs-websocket-js@5.0.6/dist/obs-ws.global.min.js"></script>
@@ -103,7 +411,43 @@
   <body>
     <div class="top">
       <h2>Camera Monitor</h2>
-      <span id="status">Connecting...</span>
+      <div class="top-actions">
+        <button
+          type="button"
+          id="btn-pair"
+          title="Line up cameras with PTZ devices"
+        >
+          Line up cameras / PTZ
+        </button>
+        <button
+          type="button"
+          id="btn-rescan"
+          title="Re-scan OBS sources and PTZ devices"
+        >
+          Rescan
+        </button>
+        <span id="status">Connecting...</span>
+      </div>
+    </div>
+
+    <div class="pair-panel" id="pair-panel">
+      <h3>Line up video sources ↔ PTZ devices</h3>
+      <p class="pair-help">
+        Auto-matched by name (e.g. <em>House Left - USB3.0 Video</em> ↔
+        <em>PTZ House Left</em>). Drag <strong>⋮⋮</strong> to reorder cards.
+        Adjust pairings, then save. Monitor <strong>PREVIEW</strong> (green) =
+        OBS studio preview scene; <strong>LIVE</strong> (red) = program scene —
+        independent of OBS left/right layout.
+      </p>
+      <div class="pair-grid" id="pair-grid"></div>
+      <div class="pair-actions">
+        <button type="button" class="primary" id="btn-save-pairs">
+          Save config
+        </button>
+        <button type="button" id="btn-auto-match">Auto-match again</button>
+        <button type="button" id="btn-close-pair">Done</button>
+        <span class="muted" id="save-status"></span>
+      </div>
     </div>
 
     <div class="cams" id="cams"></div>
@@ -112,32 +456,1246 @@
     <script>
       const obs = new OBSWebSocket();
       const statusEl = document.getElementById("status");
+      const pairPanel = document.getElementById("pair-panel");
+      const pairGrid = document.getElementById("pair-grid");
+      const saveStatus = document.getElementById("save-status");
+
       let settings = {};
-      let cameras = [];
-      let selectedCameraId = "cam1";
-      let liveSceneName = "";
+      let cameras = []; // working list shown on monitor
+      let selectedCameraId = ""; // PTZ dock / joystick (optional badge)
+      let selectedPtzDevice = ""; // UUID from obs-ptz
+      let liveSceneName = ""; // program / live
+      let previewSceneName = ""; // studio preview
+      let liveSourceNames = new Set(); // sources in program scene
+      let previewSourceNames = new Set(); // sources in preview scene
       let isPolling = false;
+      let ptzDevices = [];
+      let videoInputs = []; // from GetInputList
+      let moveSpeed = 0.5;
+      let fastSpeed = 1.0;
+      let draftPairs = []; // { id, label, source, ptz_device, scene? }
+
+      const LS_KEY = "camera_monitor_pairs_v1";
+
+      // ---------- string matching ----------
+      function normalizeName(s) {
+        return String(s || "")
+          .toLowerCase()
+          .replace(/ptz[\s\-_]*/g, " ")
+          .replace(
+            /\b(usb\d*\.?\d*|video|capture|device|camera|cam|source)\b/g,
+            " ",
+          )
+          .replace(/[^a-z0-9]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function tokens(s) {
+        return normalizeName(s).split(" ").filter(Boolean);
+      }
+
+      function nameScore(a, b) {
+        const na = normalizeName(a);
+        const nb = normalizeName(b);
+        if (!na || !nb) return 0;
+        if (na === nb) return 100;
+        if (na.includes(nb) || nb.includes(na)) return 80;
+        const ta = new Set(tokens(a));
+        const tb = new Set(tokens(b));
+        let inter = 0;
+        for (const t of ta) if (tb.has(t)) inter++;
+        const union = new Set([...ta, ...tb]).size || 1;
+        const jaccard = inter / union;
+        if (inter === 0) return 0;
+        return Math.round(jaccard * 70);
+      }
+
+      function bestPtzForSource(sourceName, used = new Set()) {
+        let best = null;
+        let bestScore = 0;
+        for (const d of ptzDevices) {
+          if (used.has(d.device)) continue;
+          // Prefer device.source exact match if obs-ptz linked it
+          if (d.source && d.source === sourceName) {
+            return { device: d, score: 100, reason: "linked source" };
+          }
+          const s1 = nameScore(sourceName, d.name);
+          const s2 = nameScore(sourceName, d.source || "");
+          const score = Math.max(s1, s2);
+          if (score > bestScore) {
+            bestScore = score;
+            best = d;
+          }
+        }
+        if (best && bestScore >= 35) {
+          return {
+            device: best,
+            score: bestScore,
+            reason: bestScore >= 70 ? "strong name match" : "weak name match",
+          };
+        }
+        return null;
+      }
+
+      // ---------- OBS / PTZ API ----------
+      /**
+       * CallVendorRequest unwrap:
+       * obs.call → { responseData: { vendorName, requestType, responseData: <vendor> } }
+       */
+      async function callPtz(requestType, requestData = {}) {
+        const res = await obs.call("CallVendorRequest", {
+          vendorName: "obs-ptz",
+          requestType,
+          requestData,
+        });
+        const outer = res.responseData || res;
+        if (
+          outer &&
+          outer.responseData &&
+          typeof outer.responseData === "object"
+        ) {
+          return outer.responseData;
+        }
+        return outer;
+      }
+
+      async function listPtzDevices() {
+        try {
+          const data = await callPtz("ptz_list_devices");
+          const list = data.devices || [];
+          ptzDevices = Array.isArray(list) ? list : [];
+        } catch (err) {
+          console.warn("ptz_list_devices:", err);
+          ptzDevices = [];
+        }
+        return ptzDevices;
+      }
+
+      async function listVideoInputs() {
+        try {
+          const res = await obs.call("GetInputList");
+          const inputs = res.inputs || [];
+          const videoish = inputs.filter((i) => {
+            const k = (i.inputKind || "").toLowerCase();
+            if (
+              k.includes("audio") ||
+              k.includes("wasapi") ||
+              k.includes("pulse") ||
+              k.includes("coreaudio")
+            )
+              return false;
+            return true;
+          });
+          videoInputs = videoish.length ? videoish : inputs;
+        } catch (err) {
+          console.warn("GetInputList:", err);
+          videoInputs = [];
+        }
+        return videoInputs;
+      }
+
+      /**
+       * ptz_preset_get_list → { presets: {id: {id,name,camera_name,...}}, order: [{id}] }
+       * Label: name → camera_name → id. Honor order array.
+       */
+      function normalizePresetList(data) {
+        if (!data || typeof data !== "object") return [];
+
+        const root =
+          data.presets || data.order
+            ? data
+            : data.return && typeof data.return === "object"
+              ? data.return
+              : data;
+
+        if (Array.isArray(root)) {
+          return root
+            .map((p) => {
+              if (typeof p === "string" || typeof p === "number") {
+                return { id: String(p), name: String(p) };
+              }
+              const id = String(p.id ?? p.preset_id ?? p.name ?? "");
+              const name =
+                (p.name && String(p.name).trim()) ||
+                (p.camera_name && String(p.camera_name).trim()) ||
+                (p.label && String(p.label).trim()) ||
+                id;
+              return { id, name, store: p.store };
+            })
+            .filter((p) => p.id);
+        }
+
+        let presetsMap = root.presets;
+        if (
+          !presetsMap &&
+          root &&
+          typeof root === "object" &&
+          !Array.isArray(root) &&
+          !root.order
+        ) {
+          const vals = Object.values(root);
+          if (
+            vals.length &&
+            vals.every(
+              (v) =>
+                v &&
+                typeof v === "object" &&
+                (v.id != null || v.name != null || v.store != null),
+            )
+          ) {
+            presetsMap = root;
+          }
+        }
+
+        if (!presetsMap || typeof presetsMap !== "object") return [];
+
+        const byId = new Map();
+        for (const [key, meta] of Object.entries(presetsMap)) {
+          if (!meta || typeof meta !== "object") continue;
+          // Skip structural keys if map was the root by mistake
+          if (key === "order" || key === "stores" || key === "value_keys")
+            continue;
+          const id = String(meta.id ?? key);
+          if (!id) continue;
+          const name =
+            (meta.name && String(meta.name).trim()) ||
+            (meta.camera_name && String(meta.camera_name).trim()) ||
+            (meta.label && String(meta.label).trim()) ||
+            id;
+          byId.set(id, {
+            id,
+            name,
+            store: meta.store,
+            camera_name: meta.camera_name,
+            thumbnail: meta.thumbnail,
+          });
+        }
+
+        const order = Array.isArray(root.order) ? root.order : null;
+        if (order && order.length) {
+          const ordered = [];
+          const seen = new Set();
+          for (const entry of order) {
+            const id = String(
+              typeof entry === "object" && entry ? (entry.id ?? entry) : entry,
+            );
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            if (byId.has(id)) ordered.push(byId.get(id));
+          }
+          for (const [id, p] of byId) {
+            if (!seen.has(id)) ordered.push(p);
+          }
+          return ordered;
+        }
+
+        return [...byId.values()];
+      }
+
+      async function loadPresetsForDevice(deviceUuid) {
+        try {
+          const data = await callPtz("ptz_preset_get_list", {
+            device: deviceUuid,
+          });
+          const list = normalizePresetList(data);
+          if (!list.length) {
+            console.warn(
+              "ptz_preset_get_list empty/unparsed for",
+              deviceUuid,
+              data,
+            );
+          } else {
+            console.info(
+              "presets for",
+              deviceUuid,
+              list.map((p) => p.id + "=" + p.name),
+            );
+          }
+          return list;
+        } catch (err) {
+          console.warn("ptz_preset_get_list", deviceUuid, err);
+          return [];
+        }
+      }
+
+      async function recallPreset(deviceUuid, presetId) {
+        await callPtz("ptz_preset_recall", {
+          device: deviceUuid,
+          id: String(presetId),
+        });
+      }
+
+      async function ptzMove(deviceUuid, axes) {
+        await callPtz("ptz_move", { device: deviceUuid, ...axes });
+      }
+
+      async function ptzStop(deviceUuid) {
+        await callPtz("ptz_stop", { device: deviceUuid });
+      }
+
+      async function ptzHome(deviceUuid) {
+        try {
+          await callPtz("ptz_home_recall", { device: deviceUuid });
+        } catch (_) {}
+      }
+
+      /** Map PTZ device UUID → camera id; clears selection if unknown */
+      function applySelectedPtzDevice(deviceUuid) {
+        selectedPtzDevice = deviceUuid || "";
+        if (!selectedPtzDevice) {
+          selectedCameraId = "";
+          updateCardBadges();
+          return;
+        }
+        const cam = cameras.find(
+          (c) =>
+            c.ptz_device === selectedPtzDevice ||
+            c._ptzDevice?.device === selectedPtzDevice,
+        );
+        selectedCameraId = cam ? cam.id : "";
+        updateCardBadges();
+      }
+
+      async function refreshPtzSelection() {
+        try {
+          const data = await callPtz("ptz_get_selected");
+          const device = data.device ?? data.responseData?.device ?? "";
+          applySelectedPtzDevice(device || "");
+        } catch (err) {
+          // Older plugin / access off — leave selection empty
+        }
+      }
+
+      function bindHoldMove(btn, deviceUuid, getAxes) {
+        let active = false;
+        const start = async (e) => {
+          e.preventDefault();
+          if (active) return;
+          active = true;
+          btn.classList.add("active");
+          try {
+            await ptzMove(deviceUuid, getAxes(!!e.shiftKey));
+          } catch (err) {
+            console.warn("ptz_move", err);
+          }
+        };
+        const stop = async () => {
+          if (!active) return;
+          active = false;
+          btn.classList.remove("active");
+          try {
+            await ptzStop(deviceUuid);
+          } catch (err) {
+            console.warn("ptz_stop", err);
+          }
+        };
+        btn.addEventListener("pointerdown", start);
+        btn.addEventListener("pointerup", stop);
+        btn.addEventListener("pointerleave", stop);
+        btn.addEventListener("pointercancel", stop);
+        btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      }
+
+      // Active compass for Space engage (last used / hovered PTZ card)
+      let activeCompass = null;
+      const compassRegistry = new Map(); // deviceUuid -> controller
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code !== "Space" || e.repeat) return;
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        e.preventDefault();
+        if (activeCompass) activeCompass.engage(true);
+      });
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "Space") {
+          if (activeCompass) activeCompass.engage(false);
+        }
+      });
+      window.addEventListener("blur", () => {
+        if (activeCompass) activeCompass.engage(false);
+      });
+
+      /**
+       * Compass unit-vector control:
+       * - Drag on dial to set direction + magnitude (unit disk)
+       * - Hold Space or GO to move at that vector
+       * - Hold Live while dragging to move immediately
+       */
+      function createCompassControl(deviceUuid) {
+        const root = document.createElement("div");
+        root.className = "compass";
+        root.innerHTML = `
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="46" fill="#0f1115" stroke="#3a4356" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="30" fill="none" stroke="#2b3240" stroke-width="0.8" stroke-dasharray="2 2"/>
+            <circle cx="50" cy="50" r="14" fill="none" stroke="#2b3240" stroke-width="0.6"/>
+            <!-- N E S W -->
+            <text x="50" y="12" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">N</text>
+            <text x="50" y="96" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">S</text>
+            <text x="8" y="53" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">W</text>
+            <text x="92" y="53" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">E</text>
+            <line x1="50" y1="16" x2="50" y2="20" stroke="#64748b" stroke-width="1"/>
+            <line x1="50" y1="80" x2="50" y2="84" stroke="#64748b" stroke-width="1"/>
+            <line x1="16" y1="50" x2="20" y2="50" stroke="#64748b" stroke-width="1"/>
+            <line x1="80" y1="50" x2="84" y2="50" stroke="#64748b" stroke-width="1"/>
+            <!-- unit vector -->
+            <line class="c-line" x1="50" y1="50" x2="50" y2="50" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
+            <circle class="c-head" cx="50" cy="50" r="3.5" fill="#86efac"/>
+            <circle cx="50" cy="50" r="2" fill="#22c55e"/>
+          </svg>`;
+
+        const line = root.querySelector(".c-line");
+        const head = root.querySelector(".c-head");
+
+        const meta = document.createElement("div");
+        meta.className = "compass-meta";
+        const readout = document.createElement("div");
+        readout.className = "readout";
+        readout.textContent = "vec 0.00 · speed 0%";
+        const row = document.createElement("div");
+        row.className = "row";
+        const goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.textContent = "GO";
+        goBtn.title = "Hold to move at set vector (or hold Space)";
+        const liveBtn = document.createElement("button");
+        liveBtn.type = "button";
+        liveBtn.textContent = "Live";
+        liveBtn.title = "When on, dragging the compass moves immediately";
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.textContent = "Zero";
+        clearBtn.title = "Clear vector";
+        const homeBtn = document.createElement("button");
+        homeBtn.type = "button";
+        homeBtn.textContent = "⌂";
+        homeBtn.title = "Home";
+        row.append(goBtn, liveBtn, clearBtn, homeBtn);
+        meta.append(readout, row);
+
+        const shell = document.createElement("div");
+        shell.className = "compass-shell";
+        const savedSize = Number(
+          localStorage.getItem("ptz_compass_size") || "140",
+        );
+        shell.style.setProperty(
+          "--compass-size",
+          Math.max(100, Math.min(280, savedSize || 140)) + "px",
+        );
+        shell.appendChild(root);
+
+        const resizeHandle = document.createElement("div");
+        resizeHandle.className = "compass-resize";
+        resizeHandle.title = "Drag to resize compass";
+        shell.appendChild(resizeHandle);
+
+        resizeHandle.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const start =
+            parseFloat(
+              getComputedStyle(shell).getPropertyValue("--compass-size"),
+            ) || 140;
+          const onMove = (ev) => {
+            const delta = Math.max(ev.clientX - startX, ev.clientY - startY);
+            const next = Math.max(100, Math.min(280, start + delta));
+            shell.style.setProperty("--compass-size", next + "px");
+          };
+          const onUp = () => {
+            const cur =
+              parseFloat(
+                getComputedStyle(shell).getPropertyValue("--compass-size"),
+              ) || 140;
+            localStorage.setItem("ptz_compass_size", String(Math.round(cur)));
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+
+        const wrap = document.createElement("div");
+        wrap.style.display = "flex";
+        wrap.style.gap = "10px";
+        wrap.style.alignItems = "center";
+        wrap.append(shell, meta);
+
+        let ux = 0; // unit disk -1..1 (pan)
+        let uy = 0; // unit disk -1..1 (tilt, + = up)
+        let liveMode = false;
+        let engaged = false;
+        let dragging = false;
+        let lastSent = 0;
+        const deadzone = 0.06;
+
+        function draw() {
+          const x2 = 50 + ux * 40;
+          const y2 = 50 - uy * 40;
+          line.setAttribute("x2", String(x2));
+          line.setAttribute("y2", String(y2));
+          head.setAttribute("cx", String(x2));
+          head.setAttribute("cy", String(y2));
+          const mag = Math.hypot(ux, uy);
+          const deg = mag < deadzone ? 0 : (Math.atan2(ux, uy) * 180) / Math.PI; // 0 = N
+          readout.textContent = `vec ${mag.toFixed(2)} · ${deg.toFixed(0)}° · speed ${Math.round(mag * 100)}%`;
+        }
+
+        function axes() {
+          const mag = Math.hypot(ux, uy);
+          if (mag < deadzone) return { pan: 0, tilt: 0 };
+          // scale by global moveSpeed (vector already encodes relative speed)
+          return {
+            pan: ux * moveSpeed,
+            tilt: uy * moveSpeed,
+          };
+        }
+
+        async function sendMove() {
+          const now = performance.now();
+          if (now - lastSent < 45) return;
+          lastSent = now;
+          const a = axes();
+          try {
+            if (a.pan === 0 && a.tilt === 0) await ptzStop(deviceUuid);
+            else await ptzMove(deviceUuid, a);
+          } catch (err) {
+            console.warn("compass move", err);
+          }
+        }
+
+        async function engage(on) {
+          engaged = on;
+          root.classList.toggle("engaged", on);
+          goBtn.classList.toggle("active", on);
+          if (on) {
+            await sendMove();
+            // keep sending while engaged in case of network drop
+            if (!root._engageTimer) {
+              root._engageTimer = setInterval(() => {
+                if (engaged) sendMove();
+              }, 200);
+            }
+          } else {
+            if (root._engageTimer) {
+              clearInterval(root._engageTimer);
+              root._engageTimer = null;
+            }
+            try {
+              await ptzStop(deviceUuid);
+            } catch (_) {}
+          }
+        }
+
+        function setFromEvent(e) {
+          const rect = root.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let nx = (e.clientX - cx) / (rect.width / 2);
+          let ny = (e.clientY - cy) / (rect.height / 2);
+          // clamp to unit circle
+          const m = Math.hypot(nx, ny);
+          if (m > 1) {
+            nx /= m;
+            ny /= m;
+          }
+          ux = nx;
+          uy = -ny; // screen up → +tilt
+          if (Math.hypot(ux, uy) < deadzone) {
+            ux = 0;
+            uy = 0;
+          }
+          draw();
+        }
+
+        root.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          activeCompass = controller;
+          dragging = true;
+          root.setPointerCapture(e.pointerId);
+          setFromEvent(e);
+          if (liveMode) {
+            root.classList.add("live-drag");
+            engage(true);
+          }
+        });
+        root.addEventListener("pointermove", (e) => {
+          if (!dragging) return;
+          setFromEvent(e);
+          if (liveMode || engaged) sendMove();
+        });
+        const endDrag = async (e) => {
+          if (!dragging) return;
+          dragging = false;
+          try {
+            root.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+          if (liveMode) {
+            root.classList.remove("live-drag");
+            await engage(false);
+          }
+        };
+        root.addEventListener("pointerup", endDrag);
+        root.addEventListener("pointercancel", endDrag);
+
+        root.addEventListener("pointerenter", () => {
+          activeCompass = controller;
+        });
+
+        goBtn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          activeCompass = controller;
+          engage(true);
+        });
+        goBtn.addEventListener("pointerup", () => engage(false));
+        goBtn.addEventListener("pointerleave", () => {
+          if (engaged && !liveMode) engage(false);
+        });
+
+        liveBtn.addEventListener("click", () => {
+          liveMode = !liveMode;
+          liveBtn.classList.toggle("active", liveMode);
+          liveBtn.textContent = liveMode ? "Live ✓" : "Live";
+        });
+
+        clearBtn.addEventListener("click", async () => {
+          ux = 0;
+          uy = 0;
+          draw();
+          await engage(false);
+        });
+
+        homeBtn.addEventListener("click", () => ptzHome(deviceUuid));
+
+        draw();
+
+        const controller = {
+          el: wrap,
+          engage,
+          deviceUuid,
+          setVector(pan, tilt) {
+            ux = pan;
+            uy = tilt;
+            draw();
+          },
+        };
+        compassRegistry.set(deviceUuid, controller);
+        return controller;
+      }
+
+      // ---------- config build / save ----------
+      function loadLocalPairs() {
+        try {
+          const raw = localStorage.getItem(LS_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveLocalPairs(pairs) {
+        localStorage.setItem(LS_KEY, JSON.stringify(pairs));
+      }
+
+      function camerasFromPairs(pairs) {
+        return pairs
+          .filter((p) => p.source)
+          .map((p, i) => ({
+            id: p.id || `cam${i + 1}`,
+            label: p.label || p.source,
+            source: p.source,
+            ptz_device: p.ptz_device || "",
+            scene: p.scene || undefined,
+            ptz_presets: p.ptz_presets,
+          }));
+      }
+
+      /** Saved config only (localStorage, then server settings.cameras). No discovery. */
+      function loadSavedPairs() {
+        const local = loadLocalPairs();
+        if (local && local.length) {
+          return local.map((p, i) => ({
+            id: p.id || `cam${i + 1}`,
+            label: p.label || p.source || `cam${i + 1}`,
+            source: p.source || "",
+            ptz_device: p.ptz_device || "",
+            scene: p.scene,
+            ptz_presets: p.ptz_presets,
+            _matchScore: p.ptz_device ? 90 : 0,
+            _matchReason: p.ptz_device ? "saved config" : "saved (no PTZ)",
+          }));
+        }
+        if (Array.isArray(settings.cameras) && settings.cameras.length) {
+          return settings.cameras.map((c, i) => ({
+            id: c.id || `cam${i + 1}`,
+            label: c.label || c.source || `cam${i + 1}`,
+            source: c.source || "",
+            ptz_device: c.ptz_device || "",
+            scene: c.scene,
+            ptz_presets: c.ptz_presets,
+            _matchScore: c.ptz_device ? 90 : 0,
+            _matchReason: c.ptz_device ? "server config" : "server (no PTZ)",
+          }));
+        }
+        return null;
+      }
+
+      /** Discover all video inputs and fuzzy-match PTZ (explicit user action). */
+      function autoBuildPairs() {
+        const used = new Set();
+        const pairs = [];
+        const sources = videoInputs.map((i) => i.inputName).filter(Boolean);
+
+        // If nothing discovered yet, fall back to whatever was saved
+        if (!sources.length) {
+          const saved = loadSavedPairs();
+          return saved || [];
+        }
+
+        let idx = 0;
+        for (const source of sources) {
+          idx++;
+          const existing = (settings.cameras || []).find(
+            (c) => c.source === source,
+          );
+          const match = bestPtzForSource(source, used);
+          if (match) used.add(match.device.device);
+          pairs.push({
+            id: existing?.id || `cam${idx}`,
+            label:
+              existing?.label ||
+              source.replace(/\s*-\s*USB.*$/i, "").trim() ||
+              source,
+            source,
+            ptz_device: existing?.ptz_device || match?.device?.device || "",
+            scene: existing?.scene,
+            _matchScore: existing?.ptz_device ? 90 : match?.score || 0,
+            _matchReason: existing?.ptz_device
+              ? "saved PTZ"
+              : match?.reason || "none",
+          });
+        }
+        return pairs;
+      }
+
+      async function applyPairsToMonitor(pairs) {
+        cameras = camerasFromPairs(pairs);
+        for (const cam of cameras) {
+          const dev =
+            ptzDevices.find((d) => d.device === cam.ptz_device) ||
+            (cam.ptz_device
+              ? { device: cam.ptz_device, name: cam.label, source: cam.source }
+              : null);
+          cam._ptzDevice = dev && cam.ptz_device ? dev : null;
+          if (cam._ptzDevice) {
+            if (Array.isArray(cam.ptz_presets) && cam.ptz_presets.length) {
+              cam._presets = cam.ptz_presets.map((p) =>
+                typeof p === "string" || typeof p === "number"
+                  ? { id: String(p), name: String(p) }
+                  : {
+                      id: String(p.id ?? p.preset_id ?? p.name),
+                      name: p.name || p.label || String(p.id),
+                    },
+              );
+            } else {
+              cam._presets = await loadPresetsForDevice(cam._ptzDevice.device);
+            }
+          } else {
+            cam._presets = [];
+          }
+        }
+        // Re-resolve selected camera from current PTZ dock selection
+        if (selectedPtzDevice) {
+          applySelectedPtzDevice(selectedPtzDevice);
+        }
+        renderCards();
+        updateCardBadges();
+      }
+
+      async function saveConfig(pairs) {
+        saveStatus.textContent = "Saving…";
+        const cleaned = pairs.map(
+          ({ _matchScore, _matchReason, ...rest }) => rest,
+        );
+        saveLocalPairs(cleaned);
+
+        // Merge into settings.cameras for backend
+        const nextSettings = {
+          ...settings,
+          cameras: cleaned.map((p) => ({
+            id: p.id,
+            label: p.label,
+            source: p.source,
+            ptz_device: p.ptz_device || undefined,
+            scene: p.scene || undefined,
+          })),
+        };
+
+        // server.py expects payload["data"] (see do_POST)
+        let backendOk = false;
+        let errMsg = "";
+        try {
+          const res = await fetch("/api/program", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data: { settings: nextSettings } }),
+          });
+          if (res.ok) {
+            backendOk = true;
+          } else {
+            errMsg = `HTTP ${res.status}`;
+            const text = await res.text().catch(() => "");
+            if (text) errMsg += ": " + text.slice(0, 120);
+          }
+        } catch (err) {
+          errMsg = err.message || String(err);
+        }
+
+        settings = nextSettings;
+        await applyPairsToMonitor(cleaned);
+        saveStatus.textContent = backendOk
+          ? "Saved to server + browser"
+          : `Browser only${errMsg ? " (" + errMsg + ")" : ""}`;
+        statusEl.textContent = `OBS Connected · ${cameras.filter((c) => c._ptzDevice).length} PTZ · ${cameras.length} cameras`;
+      }
+
+      // ---------- pairing UI ----------
+      function renderPairPanel() {
+        pairGrid.innerHTML = "";
+        for (let i = 0; i < draftPairs.length; i++) {
+          const p = draftPairs[i];
+          const row = document.createElement("div");
+          row.className = "pair-row";
+          row.dataset.index = String(i);
+
+          row.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            row.classList.add("drag-over");
+          });
+          row.addEventListener("dragleave", () =>
+            row.classList.remove("drag-over"),
+          );
+          row.addEventListener("drop", (e) => {
+            e.preventDefault();
+            row.classList.remove("drag-over");
+            const from = Number(e.dataTransfer.getData("text/plain"));
+            const to = i;
+            if (Number.isNaN(from) || from === to) return;
+            const [item] = draftPairs.splice(from, 1);
+            draftPairs.splice(to, 0, item);
+            renderPairPanel();
+          });
+
+          const handle = document.createElement("span");
+          handle.className = "drag-handle";
+          handle.title = "Drag to reorder";
+          handle.textContent = "⋮⋮";
+          handle.draggable = true;
+          handle.addEventListener("dragstart", (e) => {
+            row.classList.add("dragging");
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(i));
+          });
+          handle.addEventListener("dragend", () => {
+            row.classList.remove("dragging");
+            pairGrid
+              .querySelectorAll(".pair-row")
+              .forEach((r) => r.classList.remove("drag-over"));
+          });
+
+          const left = document.createElement("div");
+          const srcSel = document.createElement("select");
+          srcSel.innerHTML = `<option value="">— video source —</option>`;
+          for (const inp of videoInputs) {
+            const opt = document.createElement("option");
+            opt.value = inp.inputName;
+            opt.textContent = inp.inputName;
+            if (inp.inputName === p.source) opt.selected = true;
+            srcSel.appendChild(opt);
+          }
+          // keep current even if not in list
+          if (
+            p.source &&
+            ![...srcSel.options].some((o) => o.value === p.source)
+          ) {
+            const opt = document.createElement("option");
+            opt.value = p.source;
+            opt.textContent = p.source + " (configured)";
+            opt.selected = true;
+            srcSel.appendChild(opt);
+          }
+          srcSel.onchange = () => {
+            draftPairs[i].source = srcSel.value;
+            draftPairs[i].label =
+              srcSel.value.replace(/\s*-\s*USB.*$/i, "").trim() || srcSel.value;
+            // re-suggest PTZ
+            const used = new Set(
+              draftPairs
+                .filter((_, j) => j !== i)
+                .map((x) => x.ptz_device)
+                .filter(Boolean),
+            );
+            const m = bestPtzForSource(srcSel.value, used);
+            if (m) {
+              draftPairs[i].ptz_device = m.device.device;
+              draftPairs[i]._matchScore = m.score;
+              draftPairs[i]._matchReason = m.reason;
+            }
+            renderPairPanel();
+          };
+          left.appendChild(srcSel);
+          const labelHint = document.createElement("div");
+          labelHint.className = "muted";
+          labelHint.style.marginTop = "4px";
+          labelHint.textContent = p.label ? `Label: ${p.label}` : "";
+          left.appendChild(labelHint);
+
+          const arrow = document.createElement("span");
+          arrow.textContent = "→";
+          arrow.style.color = "#6b7280";
+
+          const right = document.createElement("div");
+          const ptzSel = document.createElement("select");
+          ptzSel.innerHTML = `<option value="">— no PTZ —</option>`;
+          for (const d of ptzDevices) {
+            const opt = document.createElement("option");
+            opt.value = d.device;
+            opt.textContent = `${d.name || d.device}${d.source ? " (" + d.source + ")" : ""}`;
+            if (d.device === p.ptz_device) opt.selected = true;
+            ptzSel.appendChild(opt);
+          }
+          if (
+            p.ptz_device &&
+            ![...ptzSel.options].some((o) => o.value === p.ptz_device)
+          ) {
+            const opt = document.createElement("option");
+            opt.value = p.ptz_device;
+            opt.textContent = p.ptz_device.slice(0, 12) + "… (saved)";
+            opt.selected = true;
+            ptzSel.appendChild(opt);
+          }
+          ptzSel.onchange = () => {
+            draftPairs[i].ptz_device = ptzSel.value;
+            draftPairs[i]._matchScore = ptzSel.value ? 50 : 0;
+            draftPairs[i]._matchReason = ptzSel.value ? "manual" : "none";
+            renderPairPanel();
+          };
+          right.appendChild(ptzSel);
+          const hint = document.createElement("div");
+          const score = p._matchScore || 0;
+          hint.className =
+            "match-hint " + (score >= 70 ? "" : score >= 35 ? "weak" : "none");
+          hint.textContent =
+            p._matchReason && p._matchReason !== "none"
+              ? `${p._matchReason}${score ? ` (${score})` : ""}`
+              : "not matched";
+          right.appendChild(hint);
+
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "✕";
+          remove.title = "Remove row";
+          remove.onclick = () => {
+            draftPairs.splice(i, 1);
+            renderPairPanel();
+          };
+
+          row.append(handle, left, arrow, right, remove);
+          pairGrid.appendChild(row);
+        }
+
+        const addRow = document.createElement("button");
+        addRow.type = "button";
+        addRow.textContent = "+ Add camera row";
+        addRow.onclick = () => {
+          draftPairs.push({
+            id: `cam${draftPairs.length + 1}`,
+            label: "",
+            source: "",
+            ptz_device: "",
+            _matchScore: 0,
+            _matchReason: "none",
+          });
+          renderPairPanel();
+        };
+        pairGrid.appendChild(addRow);
+      }
+
+      // ---------- monitor cards ----------
+      function cameraIsInSources(cam, sourceSet) {
+        if (!cam.source) return false;
+        if (sourceSet.has(cam.source)) return true;
+        // Explicit scene name on camera config
+        return false;
+      }
+
+      function cameraIsLive(cam) {
+        if (cam.scene && cam.scene === liveSceneName) return true;
+        return cameraIsInSources(cam, liveSourceNames);
+      }
+
+      function cameraIsPreview(cam) {
+        // Studio preview scene — independent of PTZ joystick selection
+        if (
+          cam.scene &&
+          cam.scene === previewSceneName &&
+          cam.scene !== liveSceneName
+        )
+          return true;
+        if (cameraIsLive(cam)) return false; // live wins if same scene
+        return cameraIsInSources(cam, previewSourceNames);
+      }
+
+      function updateCardBadges() {
+        for (const cam of cameras) {
+          const card = document.querySelector(`[data-cam-id="${cam.id}"]`);
+          if (!card) continue;
+          const isLive = cameraIsLive(cam);
+          const isPreview = cameraIsPreview(cam);
+          card.classList.toggle("live", isLive);
+          card.classList.toggle("selected", isPreview);
+        }
+      }
+
+      async function sceneSourceNames(sceneName) {
+        if (!sceneName) return new Set();
+        try {
+          const res = await obs.call("GetSceneItemList", { sceneName });
+          const items = res.sceneItems || [];
+          const names = new Set();
+          for (const it of items) {
+            if (it.sourceName) names.add(it.sourceName);
+          }
+          return names;
+        } catch (_) {
+          return new Set();
+        }
+      }
 
       function renderCards() {
         const wrap = document.getElementById("cams");
         wrap.innerHTML = "";
 
+        if (!cameras.length) {
+          wrap.innerHTML =
+            '<p class="muted">No cameras configured. Open <strong>Line up cameras / PTZ</strong> to scan and pair.</p>';
+          return;
+        }
+
         for (const cam of cameras) {
-          const isLive = Boolean(cam.scene && cam.scene === liveSceneName);
-          const isSelected = cam.id === selectedCameraId;
+          const isLive = cameraIsLive(cam);
+          const isPreview = cameraIsPreview(cam);
+          const device = cam._ptzDevice;
+          const presets = cam._presets || [];
 
           const card = document.createElement("div");
-          card.className = `cam-card${isLive ? " live" : ""}${isSelected ? " selected" : ""}`;
-          card.innerHTML = `
-        <div class="cam-header">
-          <strong>${cam.label || cam.source || cam.id}</strong>
-          <div class="badges">
-            <span class="badge live-badge">LIVE</span>
-            <span class="badge sel-badge">SELECTED</span>
-          </div>
-        </div>
-        <img id="img-${cam.id}" alt="${cam.label || cam.source || cam.id} preview" />
-      `;
+          card.className = `cam-card${isLive ? " live" : ""}${isPreview ? " selected" : ""}`;
+          card.dataset.camId = cam.id;
+
+          const header = document.createElement("div");
+          header.className = "cam-header";
+          header.innerHTML = `
+            <strong>${cam.label || cam.source || cam.id}</strong>
+            <div class="badges">
+              <span class="badge live-badge">LIVE</span>
+              <span class="badge sel-badge">PREVIEW</span>
+              ${device ? '<span class="badge ptz-badge">PTZ</span>' : ""}
+            </div>
+          `;
+          card.appendChild(header);
+
+          const sub = document.createElement("div");
+          sub.className = "cam-sub";
+          const ptzName =
+            device &&
+            (ptzDevices.find((d) => d.device === device.device)?.name ||
+              device.name ||
+              "");
+          sub.textContent = [
+            cam.source ? `Preview: ${cam.source}` : null,
+            ptzName ? `PTZ: ${ptzName}` : "PTZ: —",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          card.appendChild(sub);
+
+          const previewWrap = document.createElement("div");
+          previewWrap.className = "preview-wrap";
+
+          const img = document.createElement("img");
+          img.id = `img-${cam.id}`;
+          img.alt = `${cam.label || cam.source || cam.id} preview`;
+          img.draggable = false;
+          previewWrap.appendChild(img);
+          card.appendChild(previewWrap);
+
+          if (device) {
+            const presetRow = document.createElement("div");
+            presetRow.className = "ptz-presets";
+            if (!presets.length) {
+              const empty = document.createElement("span");
+              empty.className = "muted";
+              empty.textContent =
+                "No presets from obs-ptz (check names in dock + WebSocket access)";
+              presetRow.appendChild(empty);
+            } else {
+              for (const p of presets) {
+                const id = p.id ?? p.preset_id ?? p.name;
+                const label = p.name || p.label || String(id);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = label;
+                btn.title = `Recall ${label} (${id})`;
+                btn.onclick = async () => {
+                  try {
+                    await recallPreset(device.device, id);
+                  } catch (err) {
+                    statusEl.textContent =
+                      "Preset failed: " + (err.message || err);
+                  }
+                };
+                presetRow.appendChild(btn);
+              }
+            }
+            const controls = document.createElement("div");
+            controls.className = "ptz-controls-row";
+
+            // Restore per-card / global layout prefs
+            const savedPresetW = localStorage.getItem("ptz_presets_width");
+            const savedControlsH = localStorage.getItem("ptz_controls_height");
+            if (savedPresetW) presetRow.style.flex = `0 0 ${savedPresetW}px`;
+            if (savedControlsH) {
+              controls.style.setProperty(
+                "--controls-height",
+                savedControlsH + "px",
+              );
+              controls.style.height = savedControlsH + "px";
+            }
+
+            controls.appendChild(presetRow);
+
+            const splitter = document.createElement("div");
+            splitter.className = "ptz-splitter";
+            splitter.title = "Drag to resize presets vs compass";
+            controls.appendChild(splitter);
+
+            const right = document.createElement("div");
+            right.className = "ptz-right";
+
+            const compass = createCompassControl(device.device);
+            right.appendChild(compass.el);
+
+            // Horizontal splitter: presets width
+            splitter.addEventListener("pointerdown", (e) => {
+              e.preventDefault();
+              splitter.classList.add("dragging");
+              controls.classList.add("resizing");
+              const startX = e.clientX;
+              const startW = presetRow.getBoundingClientRect().width;
+              const onMove = (ev) => {
+                const next = Math.max(
+                  80,
+                  Math.min(
+                    controls.getBoundingClientRect().width - 160,
+                    startW + (ev.clientX - startX),
+                  ),
+                );
+                presetRow.style.flex = `0 0 ${next}px`;
+              };
+              const onUp = () => {
+                splitter.classList.remove("dragging");
+                controls.classList.remove("resizing");
+                const w = Math.round(presetRow.getBoundingClientRect().width);
+                localStorage.setItem("ptz_presets_width", String(w));
+                window.removeEventListener("pointermove", onMove);
+                window.removeEventListener("pointerup", onUp);
+              };
+              window.addEventListener("pointermove", onMove);
+              window.addEventListener("pointerup", onUp);
+            });
+
+            // Persist vertical resize of the whole controls strip
+            const ro = new ResizeObserver(() => {
+              const h = Math.round(controls.getBoundingClientRect().height);
+              if (h >= 100)
+                localStorage.setItem("ptz_controls_height", String(h));
+            });
+            ro.observe(controls);
+
+            const mkBtn = (label, title) => {
+              const b = document.createElement("button");
+              b.type = "button";
+              b.textContent = label;
+              b.title = title;
+              return b;
+            };
+
+            const zf = document.createElement("div");
+            zf.className = "ptz-zoom-focus";
+            const zoomRow = document.createElement("div");
+            zoomRow.className = "row";
+            const zoomIn = mkBtn("Z+", "Zoom in");
+            const zoomOut = mkBtn("Z−", "Zoom out");
+            const zoomInFast = mkBtn("Z++", "Fast zoom in");
+            const zoomOutFast = mkBtn("Z−−", "Fast zoom out");
+            bindHoldMove(zoomIn, device.device, () => ({ zoom: moveSpeed }));
+            bindHoldMove(zoomOut, device.device, () => ({ zoom: -moveSpeed }));
+            bindHoldMove(zoomInFast, device.device, () => ({
+              zoom: fastSpeed,
+            }));
+            bindHoldMove(zoomOutFast, device.device, () => ({
+              zoom: -fastSpeed,
+            }));
+            zoomRow.append(zoomOutFast, zoomOut, zoomIn, zoomInFast);
+
+            const focusRow = document.createElement("div");
+            focusRow.className = "row";
+            const focusNear = mkBtn("F+", "Focus near");
+            const focusFar = mkBtn("F−", "Focus far");
+            const focusNearFast = mkBtn("F++", "Fast focus near");
+            const focusFarFast = mkBtn("F−−", "Fast focus far");
+            bindHoldMove(focusNear, device.device, () => ({
+              focus: moveSpeed,
+            }));
+            bindHoldMove(focusFar, device.device, () => ({
+              focus: -moveSpeed,
+            }));
+            bindHoldMove(focusNearFast, device.device, () => ({
+              focus: fastSpeed,
+            }));
+            bindHoldMove(focusFarFast, device.device, () => ({
+              focus: -fastSpeed,
+            }));
+            focusRow.append(focusFarFast, focusFar, focusNear, focusNearFast);
+
+            const stopBtn = mkBtn("STOP", "Stop all");
+            stopBtn.onclick = () => ptzStop(device.device);
+            zf.append(zoomRow, focusRow, stopBtn);
+
+            right.appendChild(zf);
+            controls.appendChild(right);
+            card.appendChild(controls);
+
+            const speedHint = document.createElement("div");
+            speedHint.className = "ptz-speed";
+            speedHint.textContent =
+              "Drag compass to set vector · Hold GO or Space to move · Live = drag moves immediately";
+            card.appendChild(speedHint);
+          } else {
+            const no = document.createElement("div");
+            no.className = "no-ptz";
+            no.textContent = "No PTZ linked — use Line up cameras / PTZ";
+            card.appendChild(no);
+          }
+
+          // Selection is driven by the PTZ dock / joystick (ptz_get_selected), not clicks
           wrap.appendChild(card);
         }
       }
@@ -146,20 +1704,45 @@
         if (isPolling) return;
         isPolling = true;
         try {
-          const sceneResp = await obs.call("GetCurrentProgramScene");
-          liveSceneName = sceneResp.currentProgramSceneName || "";
-          renderCards();
+          const [prog, prev] = await Promise.all([
+            obs.call("GetCurrentProgramScene"),
+            obs.call("GetCurrentPreviewScene").catch(() => null),
+          ]);
+          const nextLive = prog.currentProgramSceneName || "";
+          // Studio mode: preview scene; if studio mode off, preview request may fail
+          const nextPreview =
+            (prev &&
+              (prev.currentPreviewSceneName || prev.currentProgramSceneName)) ||
+            "";
+
+          liveSceneName = nextLive;
+          previewSceneName = nextPreview;
+
+          // Refresh scene membership so LIVE/PREVIEW track sources in each scene
+          const [liveSrc, prevSrc] = await Promise.all([
+            sceneSourceNames(liveSceneName),
+            previewSceneName && previewSceneName !== liveSceneName
+              ? sceneSourceNames(previewSceneName)
+              : Promise.resolve(new Set()),
+          ]);
+          liveSourceNames = liveSrc;
+          previewSourceNames = prevSrc;
+          updateCardBadges();
 
           for (const cam of cameras) {
             if (!cam.source) continue;
-            const shot = await obs.call("GetSourceScreenshot", {
-              sourceName: cam.source,
-              imageFormat: "jpeg",
-              imageWidth: 480,
-              imageQuality: 60,
-            });
-            const img = document.getElementById(`img-${cam.id}`);
-            if (img) img.src = shot.imageData;
+            try {
+              const shot = await obs.call("GetSourceScreenshot", {
+                sourceName: cam.source,
+                imageFormat: "jpeg",
+                imageWidth: 480,
+                imageQuality: 60,
+              });
+              const img = document.getElementById(`img-${cam.id}`);
+              if (img && shot.imageData) img.src = shot.imageData;
+            } catch (_) {
+              /* source may not exist yet */
+            }
           }
         } catch (_) {
         } finally {
@@ -167,27 +1750,93 @@
         }
       }
 
-      const evtSource = new EventSource("/events");
-      evtSource.onmessage = (e) => {
-        const s = JSON.parse(e.data);
-        if (s.selected_camera_id && s.selected_camera_id !== selectedCameraId) {
-          selectedCameraId = s.selected_camera_id;
-          renderCards();
+      async function fullRescan() {
+        statusEl.textContent = "Loading saved config…";
+        await listVideoInputs();
+        await listPtzDevices();
+
+        // Default: use saved config only. Do not pull every OBS source.
+        const saved = loadSavedPairs();
+        if (saved && saved.length) {
+          draftPairs = saved;
+        } else {
+          // First run / nothing saved — auto-match once so the UI isn't empty
+          draftPairs = autoBuildPairs();
+          statusEl.textContent =
+            "No saved camera config — auto-matched. Review and Save config.";
         }
+
+        await applyPairsToMonitor(draftPairs);
+        const n = cameras.filter((c) => c._ptzDevice).length;
+        statusEl.textContent = `OBS Connected · ${n}/${cameras.length} PTZ linked · ${cameras.length} from config · ${ptzDevices.length} PTZ devices`;
+      }
+
+      // ---------- wire UI ----------
+      document.getElementById("btn-pair").onclick = () => {
+        pairPanel.classList.add("open");
+        if (!draftPairs.length) {
+          const saved = loadSavedPairs();
+          draftPairs = saved && saved.length ? saved : autoBuildPairs();
+        }
+        renderPairPanel();
+      };
+      document.getElementById("btn-close-pair").onclick = () => {
+        pairPanel.classList.remove("open");
+      };
+      document.getElementById("btn-auto-match").onclick = () => {
+        // Explicit: discover all video sources and fuzzy-match PTZ
+        draftPairs = autoBuildPairs();
+        renderPairPanel();
+        saveStatus.textContent =
+          "Auto-matched from OBS — review, then Save config to keep.";
+      };
+      document.getElementById("btn-save-pairs").onclick = async () => {
+        await saveConfig(draftPairs);
+      };
+      document.getElementById("btn-rescan").onclick = async () => {
+        // Refresh device lists only; keep current/saved pairings
+        statusEl.textContent = "Refreshing OBS / PTZ lists…";
+        await listVideoInputs();
+        await listPtzDevices();
+        if (!draftPairs.length) {
+          const saved = loadSavedPairs();
+          draftPairs = saved && saved.length ? saved : autoBuildPairs();
+        }
+        await applyPairsToMonitor(draftPairs);
+        if (pairPanel.classList.contains("open")) renderPairPanel();
+        const n = cameras.filter((c) => c._ptzDevice).length;
+        statusEl.textContent = `OBS Connected · ${n}/${cameras.length} PTZ linked · ${cameras.length} from config`;
       };
 
-      async function init() {
-        const res = await fetch("/api/program");
-        const json = await res.json();
-        settings = json.data.settings || {};
-        cameras = Array.isArray(settings.cameras) ? settings.cameras : [];
-        selectedCameraId =
-          json.state?.selected_camera_id ||
-          (cameras[0] && cameras[0].id) ||
-          "cam1";
-        renderCards();
+      try {
+        const evtSource = new EventSource("/events");
+        evtSource.onmessage = (e) => {
+          // Backend may push state; PTZ dock / joystick selection wins when present
+          try {
+            const s = JSON.parse(e.data);
+            if (s.selected_ptz_device) {
+              applySelectedPtzDevice(s.selected_ptz_device);
+            }
+          } catch (_) {}
+        };
+      } catch (_) {}
 
+      async function init() {
+        try {
+          const res = await fetch("/api/program");
+          const json = await res.json();
+          settings = json.data?.settings || json.settings || {};
+          if (typeof settings.ptz_move_speed === "number")
+            moveSpeed = settings.ptz_move_speed;
+          if (typeof settings.ptz_fast_speed === "number")
+            fastSpeed = settings.ptz_fast_speed;
+        } catch (_) {
+          settings = {};
+        }
+
+        // Scene presets bar
         const presetWrap = document.getElementById("presets");
+        presetWrap.innerHTML = "";
         for (const p of settings.presets || []) {
           const btn = document.createElement("button");
           btn.textContent = p.label;
@@ -201,14 +1850,31 @@
         }
 
         try {
+          // Subscribe to vendor events so ptz_selected_changed reaches us
           await obs.connect(
             settings.obs_ws_url || "ws://127.0.0.1:4455",
             settings.obs_ws_password || "",
+            { eventSubscriptions: 0xffffffff },
           );
-          statusEl.textContent = "OBS Connected (100 ms poll)";
+
+          obs.on("VendorEvent", (event) => {
+            if (event.vendorName !== "obs-ptz") return;
+            if (event.eventType === "ptz_selected_changed") {
+              const device = (event.eventData && event.eventData.device) || "";
+              applySelectedPtzDevice(device);
+            }
+          });
+
+          await fullRescan();
+          await refreshPtzSelection();
           setInterval(pollPreviews, 100);
+          setInterval(async () => {
+            await listPtzDevices();
+            await refreshPtzSelection();
+          }, 5000);
         } catch (err) {
           statusEl.textContent = "OBS Offline: " + err.message;
+          renderCards();
         }
       }
 
