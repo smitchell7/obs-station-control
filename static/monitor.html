@@ -149,10 +149,22 @@
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
+        align-content: flex-start;
+        align-items: flex-start;
+        flex: 1 1 auto;
+        min-width: 120px;
       }
       .ptz-presets button {
         font-size: 0.8rem;
         padding: 6px 10px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .ptz-right {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex: 0 0 auto;
       }
       .compass {
         width: 140px;
@@ -193,9 +205,9 @@
       }
       .ptz-controls-row {
         display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        align-items: center;
+        flex-wrap: nowrap;
+        gap: 14px;
+        align-items: flex-start;
       }
       .ptz-zoom-focus {
         display: flex;
@@ -1008,27 +1020,47 @@
           }));
       }
 
+      /** Saved config only (localStorage, then server settings.cameras). No discovery. */
+      function loadSavedPairs() {
+        const local = loadLocalPairs();
+        if (local && local.length) {
+          return local.map((p, i) => ({
+            id: p.id || `cam${i + 1}`,
+            label: p.label || p.source || `cam${i + 1}`,
+            source: p.source || "",
+            ptz_device: p.ptz_device || "",
+            scene: p.scene,
+            ptz_presets: p.ptz_presets,
+            _matchScore: p.ptz_device ? 90 : 0,
+            _matchReason: p.ptz_device ? "saved config" : "saved (no PTZ)",
+          }));
+        }
+        if (Array.isArray(settings.cameras) && settings.cameras.length) {
+          return settings.cameras.map((c, i) => ({
+            id: c.id || `cam${i + 1}`,
+            label: c.label || c.source || `cam${i + 1}`,
+            source: c.source || "",
+            ptz_device: c.ptz_device || "",
+            scene: c.scene,
+            ptz_presets: c.ptz_presets,
+            _matchScore: c.ptz_device ? 90 : 0,
+            _matchReason: c.ptz_device ? "server config" : "server (no PTZ)",
+          }));
+        }
+        return null;
+      }
+
+      /** Discover all video inputs and fuzzy-match PTZ (explicit user action). */
       function autoBuildPairs() {
         const used = new Set();
         const pairs = [];
-        // Prefer existing cameras from settings as starting point
-        const seedSources = [];
-        if (Array.isArray(settings.cameras) && settings.cameras.length) {
-          for (const c of settings.cameras) {
-            if (c.source) seedSources.push(c.source);
-          }
-        }
-        // Add discovered video inputs not already in seed
-        for (const inp of videoInputs) {
-          const name = inp.inputName;
-          if (name && !seedSources.includes(name)) seedSources.push(name);
-        }
+        const sources = videoInputs.map((i) => i.inputName).filter(Boolean);
 
-        // If still empty, use all video inputs
-        const sources =
-          seedSources.length > 0
-            ? seedSources
-            : videoInputs.map((i) => i.inputName);
+        // If nothing discovered yet, fall back to whatever was saved
+        if (!sources.length) {
+          const saved = loadSavedPairs();
+          return saved || [];
+        }
 
         let idx = 0;
         for (const source of sources) {
@@ -1047,8 +1079,10 @@
             source,
             ptz_device: existing?.ptz_device || match?.device?.device || "",
             scene: existing?.scene,
-            _matchScore: match?.score || 0,
-            _matchReason: match?.reason || "none",
+            _matchScore: existing?.ptz_device ? 90 : match?.score || 0,
+            _matchReason: existing?.ptz_device
+              ? "saved PTZ"
+              : match?.reason || "none",
           });
         }
         return pairs;
@@ -1434,13 +1468,16 @@
                 presetRow.appendChild(btn);
               }
             }
-            card.appendChild(presetRow);
-
             const controls = document.createElement("div");
             controls.className = "ptz-controls-row";
 
+            controls.appendChild(presetRow);
+
+            const right = document.createElement("div");
+            right.className = "ptz-right";
+
             const compass = createCompassControl(device.device);
-            controls.appendChild(compass.el);
+            right.appendChild(compass.el);
 
             const mkBtn = (label, title) => {
               const b = document.createElement("button");
@@ -1492,7 +1529,8 @@
             stopBtn.onclick = () => ptzStop(device.device);
             zf.append(zoomRow, focusRow, stopBtn);
 
-            controls.appendChild(zf);
+            right.appendChild(zf);
+            controls.appendChild(right);
             card.appendChild(controls);
 
             const speedHint = document.createElement("div");
@@ -1563,53 +1601,62 @@
       }
 
       async function fullRescan() {
-        statusEl.textContent = "Scanning OBS + PTZ…";
+        statusEl.textContent = "Loading saved config…";
         await listVideoInputs();
         await listPtzDevices();
-        draftPairs = autoBuildPairs();
 
-        // Prefer saved local pairs if present and sources still exist
-        const local = loadLocalPairs();
-        if (local && local.length) {
-          const bySource = new Map(local.map((p) => [p.source, p]));
-          draftPairs = draftPairs.map((p) => {
-            const saved = bySource.get(p.source);
-            if (saved) {
-              return {
-                ...p,
-                ...saved,
-                _matchScore: saved.ptz_device ? 90 : p._matchScore,
-                _matchReason: saved.ptz_device
-                  ? "saved config"
-                  : p._matchReason,
-              };
-            }
-            return p;
-          });
+        // Default: use saved config only. Do not pull every OBS source.
+        const saved = loadSavedPairs();
+        if (saved && saved.length) {
+          draftPairs = saved;
+        } else {
+          // First run / nothing saved — auto-match once so the UI isn't empty
+          draftPairs = autoBuildPairs();
+          statusEl.textContent =
+            "No saved camera config — auto-matched. Review and Save config.";
         }
 
         await applyPairsToMonitor(draftPairs);
         const n = cameras.filter((c) => c._ptzDevice).length;
-        statusEl.textContent = `OBS Connected · ${n}/${cameras.length} PTZ linked · ${videoInputs.length} video · ${ptzDevices.length} PTZ devices`;
+        statusEl.textContent = `OBS Connected · ${n}/${cameras.length} PTZ linked · ${cameras.length} from config · ${ptzDevices.length} PTZ devices`;
       }
 
       // ---------- wire UI ----------
       document.getElementById("btn-pair").onclick = () => {
         pairPanel.classList.add("open");
-        if (!draftPairs.length) draftPairs = autoBuildPairs();
+        if (!draftPairs.length) {
+          const saved = loadSavedPairs();
+          draftPairs = saved && saved.length ? saved : autoBuildPairs();
+        }
         renderPairPanel();
       };
       document.getElementById("btn-close-pair").onclick = () => {
         pairPanel.classList.remove("open");
       };
       document.getElementById("btn-auto-match").onclick = () => {
+        // Explicit: discover all video sources and fuzzy-match PTZ
         draftPairs = autoBuildPairs();
         renderPairPanel();
+        saveStatus.textContent =
+          "Auto-matched from OBS — review, then Save config to keep.";
       };
       document.getElementById("btn-save-pairs").onclick = async () => {
         await saveConfig(draftPairs);
       };
-      document.getElementById("btn-rescan").onclick = () => fullRescan();
+      document.getElementById("btn-rescan").onclick = async () => {
+        // Refresh device lists only; keep current/saved pairings
+        statusEl.textContent = "Refreshing OBS / PTZ lists…";
+        await listVideoInputs();
+        await listPtzDevices();
+        if (!draftPairs.length) {
+          const saved = loadSavedPairs();
+          draftPairs = saved && saved.length ? saved : autoBuildPairs();
+        }
+        await applyPairsToMonitor(draftPairs);
+        if (pairPanel.classList.contains("open")) renderPairPanel();
+        const n = cameras.filter((c) => c._ptzDevice).length;
+        statusEl.textContent = `OBS Connected · ${n}/${cameras.length} PTZ linked · ${cameras.length} from config`;
+      };
 
       try {
         const evtSource = new EventSource("/events");
