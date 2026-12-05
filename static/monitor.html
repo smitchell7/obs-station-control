@@ -152,7 +152,14 @@
         align-content: flex-start;
         align-items: flex-start;
         flex: 1 1 auto;
-        min-width: 120px;
+        min-width: 80px;
+        min-height: 48px;
+        max-height: 100%;
+        overflow: auto;
+        padding: 4px;
+        border: 1px dashed #2b3240;
+        border-radius: 8px;
+        box-sizing: border-box;
       }
       .ptz-presets button {
         font-size: 0.8rem;
@@ -160,17 +167,41 @@
         text-align: left;
         white-space: nowrap;
       }
+      .ptz-splitter {
+        flex: 0 0 6px;
+        width: 6px;
+        align-self: stretch;
+        cursor: col-resize;
+        border-radius: 4px;
+        background: #2b3240;
+        position: relative;
+      }
+      .ptz-splitter:hover,
+      .ptz-splitter.dragging {
+        background: #38bdf8;
+      }
+      .ptz-splitter::after {
+        content: "";
+        position: absolute;
+        inset: -4px -2px;
+      }
       .ptz-right {
         display: flex;
         flex-direction: column;
         gap: 10px;
         flex: 0 0 auto;
+        min-width: 120px;
+      }
+      .compass-shell {
+        position: relative;
+        width: var(--compass-size, 140px);
+        height: var(--compass-size, 140px);
+        flex-shrink: 0;
       }
       .compass {
-        width: 140px;
-        height: 140px;
+        width: 100%;
+        height: 100%;
         position: relative;
-        flex-shrink: 0;
         touch-action: none;
         user-select: none;
       }
@@ -186,6 +217,20 @@
       .compass.engaged {
         outline: 2px solid #22c55e;
         border-radius: 50%;
+      }
+      .compass-resize {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 14px;
+        height: 14px;
+        cursor: nwse-resize;
+        background: linear-gradient(135deg, transparent 50%, #64748b 50%);
+        border-radius: 0 0 4px 0;
+        z-index: 2;
+      }
+      .compass-resize:hover {
+        background: linear-gradient(135deg, transparent 50%, #38bdf8 50%);
       }
       .compass-meta {
         display: flex;
@@ -206,8 +251,16 @@
       .ptz-controls-row {
         display: flex;
         flex-wrap: nowrap;
-        gap: 14px;
-        align-items: flex-start;
+        gap: 8px;
+        align-items: stretch;
+        min-height: var(--controls-height, 160px);
+        height: var(--controls-height, auto);
+        resize: vertical;
+        overflow: auto;
+        padding-bottom: 4px;
+      }
+      .ptz-controls-row.resizing {
+        user-select: none;
       }
       .ptz-zoom-focus {
         display: flex;
@@ -822,11 +875,54 @@
         row.append(goBtn, liveBtn, clearBtn, homeBtn);
         meta.append(readout, row);
 
+        const shell = document.createElement("div");
+        shell.className = "compass-shell";
+        const savedSize = Number(
+          localStorage.getItem("ptz_compass_size") || "140",
+        );
+        shell.style.setProperty(
+          "--compass-size",
+          Math.max(100, Math.min(280, savedSize || 140)) + "px",
+        );
+        shell.appendChild(root);
+
+        const resizeHandle = document.createElement("div");
+        resizeHandle.className = "compass-resize";
+        resizeHandle.title = "Drag to resize compass";
+        shell.appendChild(resizeHandle);
+
+        resizeHandle.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const start =
+            parseFloat(
+              getComputedStyle(shell).getPropertyValue("--compass-size"),
+            ) || 140;
+          const onMove = (ev) => {
+            const delta = Math.max(ev.clientX - startX, ev.clientY - startY);
+            const next = Math.max(100, Math.min(280, start + delta));
+            shell.style.setProperty("--compass-size", next + "px");
+          };
+          const onUp = () => {
+            const cur =
+              parseFloat(
+                getComputedStyle(shell).getPropertyValue("--compass-size"),
+              ) || 140;
+            localStorage.setItem("ptz_compass_size", String(Math.round(cur)));
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+
         const wrap = document.createElement("div");
         wrap.style.display = "flex";
         wrap.style.gap = "10px";
         wrap.style.alignItems = "center";
-        wrap.append(root, meta);
+        wrap.append(shell, meta);
 
         let ux = 0; // unit disk -1..1 (pan)
         let uy = 0; // unit disk -1..1 (tilt, + = up)
@@ -1471,13 +1567,67 @@
             const controls = document.createElement("div");
             controls.className = "ptz-controls-row";
 
+            // Restore per-card / global layout prefs
+            const savedPresetW = localStorage.getItem("ptz_presets_width");
+            const savedControlsH = localStorage.getItem("ptz_controls_height");
+            if (savedPresetW) presetRow.style.flex = `0 0 ${savedPresetW}px`;
+            if (savedControlsH) {
+              controls.style.setProperty(
+                "--controls-height",
+                savedControlsH + "px",
+              );
+              controls.style.height = savedControlsH + "px";
+            }
+
             controls.appendChild(presetRow);
+
+            const splitter = document.createElement("div");
+            splitter.className = "ptz-splitter";
+            splitter.title = "Drag to resize presets vs compass";
+            controls.appendChild(splitter);
 
             const right = document.createElement("div");
             right.className = "ptz-right";
 
             const compass = createCompassControl(device.device);
             right.appendChild(compass.el);
+
+            // Horizontal splitter: presets width
+            splitter.addEventListener("pointerdown", (e) => {
+              e.preventDefault();
+              splitter.classList.add("dragging");
+              controls.classList.add("resizing");
+              const startX = e.clientX;
+              const startW = presetRow.getBoundingClientRect().width;
+              const onMove = (ev) => {
+                const next = Math.max(
+                  80,
+                  Math.min(
+                    controls.getBoundingClientRect().width - 160,
+                    startW + (ev.clientX - startX),
+                  ),
+                );
+                presetRow.style.flex = `0 0 ${next}px`;
+              };
+              const onUp = () => {
+                splitter.classList.remove("dragging");
+                controls.classList.remove("resizing");
+                const w = Math.round(presetRow.getBoundingClientRect().width);
+                localStorage.setItem("ptz_presets_width", String(w));
+                window.removeEventListener("pointermove", onMove);
+                window.removeEventListener("pointerup", onUp);
+              };
+              window.addEventListener("pointermove", onMove);
+              window.addEventListener("pointerup", onUp);
+            });
+
+            // Persist vertical resize of the whole controls strip
+            const ro = new ResizeObserver(() => {
+              const h = Math.round(controls.getBoundingClientRect().height);
+              if (h >= 100)
+                localStorage.setItem("ptz_controls_height", String(h));
+            });
+            ro.observe(controls);
 
             const mkBtn = (label, title) => {
               const b = document.createElement("button");
