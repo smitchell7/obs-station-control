@@ -1,51 +1,23 @@
 settings:
-  obs_ws_url: "ws://192.168.1.100:4455"
-  obs_ws_password: ""
-  dsk_speaker: "Speaker Names"
-  dsk_lyrics: "Lyrics"
-  scene_speaker: "Lower Thirds - Speakers"
-  scene_lyrics: "Lower Thirds - Lyrics"
+  obs_ws_url: ws://192.168.1.111:4455
+  obs_ws_password: 2ne2-14
+  dsk_speaker: Speaker Names
+  dsk_lyrics: Lyrics
+  scene_speaker: Lower Thirds - Speakers
+  scene_lyrics: Lower Thirds - Lyrics
   default_speaker_hide_sec: 20
   cameras:
-    - id: "cam1"
-      label: "Camera 1"
-      source: "Camera 1"
-      scene: "Camera 1"
-    - id: "cam2"
-      label: "Camera 2"
-      source: "Camera 2"
-      scene: "Camera 2"
-  presets:
-    - label: "Camera 1: Wide"
-      hotkey: "PTZ.Preset1"
-    - label: "Camera 1: Pulpit"
-      hotkey: "PTZ.Preset2"
-    - label: "Camera 2: Choir"
-      hotkey: "PTZ.Preset3"
-    - label: "Camera 2: Band"
-      hotkey: "PTZ.Preset4"
-  service_start: "05:45"
-  service_end: "06:10"
-  default_speaker_style: "christmas"
+  - id: cam1
+    label: House Left
+    source: House Left - USB3.0 Video
+    ptz_device: 1200bad1-6c44-4381-b504-19b41a1b50c6
+    scene: Left Camera
+  - id: cam2
+    label: House Right
+    source: House Right - ATEM Mini
+    ptz_device: 4e41dd1f-c362-489c-8ae9-855e3179204a
+    scene: Right Camera
+  service_start: 05:45
+  service_end: 06:10
+  default_speaker_style: christmas
   service_duration_min: 60
-
-items:
-  - id: "spk-34287"
-    type: "speaker"
-    name: "John Doe"
-    role: "RC"
-    estimated_seconds: 300
-    auto_hide_seconds: 20
-  - id: "song-60950"
-    type: "song"
-    title: "How great thou art"
-    estimated_seconds: 240
-    slides:
-      - "jkfdslfjkdsl jfklsjfdksl\nfjkdlsjfksl"
-      - "next slide\njkelwj"
-  - id: "spk-33338"
-    type: "speaker"
-    name: "Super longer name than john doe"
-    role: "jkljkl"
-    estimated_seconds: 300
-    auto_hide_seconds: 20
