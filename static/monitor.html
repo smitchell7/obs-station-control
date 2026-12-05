@@ -154,20 +154,48 @@
         font-size: 0.8rem;
         padding: 6px 10px;
       }
-      .ptz-pad {
-        display: grid;
-        grid-template-columns: 1fr 1fr 1fr;
-        gap: 6px;
-        max-width: 220px;
+      .compass {
+        width: 140px;
+        height: 140px;
+        position: relative;
+        flex-shrink: 0;
+        touch-action: none;
+        user-select: none;
       }
-      .ptz-pad .spacer {
-        visibility: hidden;
+      .compass svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .compass.live-drag {
+        outline: 2px solid #38bdf8;
+        border-radius: 50%;
+      }
+      .compass.engaged {
+        outline: 2px solid #22c55e;
+        border-radius: 50%;
+      }
+      .compass-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 100px;
+      }
+      .compass-meta .readout {
+        font-size: 0.75rem;
+        color: #9ca3af;
+        font-variant-numeric: tabular-nums;
+      }
+      .compass-meta .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
       }
       .ptz-controls-row {
         display: flex;
         flex-wrap: wrap;
         gap: 12px;
-        align-items: flex-start;
+        align-items: center;
       }
       .ptz-zoom-focus {
         display: flex;
@@ -446,19 +474,31 @@
       }
 
       // ---------- OBS / PTZ API ----------
+      /**
+       * CallVendorRequest unwrap:
+       * obs.call → { responseData: { vendorName, requestType, responseData: <vendor> } }
+       */
       async function callPtz(requestType, requestData = {}) {
         const res = await obs.call("CallVendorRequest", {
           vendorName: "obs-ptz",
           requestType,
           requestData,
         });
-        return res.responseData || res;
+        const outer = res.responseData || res;
+        if (
+          outer &&
+          outer.responseData &&
+          typeof outer.responseData === "object"
+        ) {
+          return outer.responseData;
+        }
+        return outer;
       }
 
       async function listPtzDevices() {
         try {
           const data = await callPtz("ptz_list_devices");
-          const list = data.devices || data.responseData?.devices || [];
+          const list = data.devices || [];
           ptzDevices = Array.isArray(list) ? list : [];
         } catch (err) {
           console.warn("ptz_list_devices:", err);
@@ -471,7 +511,6 @@
         try {
           const res = await obs.call("GetInputList");
           const inputs = res.inputs || [];
-          // Prefer video-ish kinds; keep all non-audio if unsure
           const videoish = inputs.filter((i) => {
             const k = (i.inputKind || "").toLowerCase();
             if (
@@ -491,21 +530,124 @@
         return videoInputs;
       }
 
+      /**
+       * ptz_preset_get_list → { presets: {id: {id,name,camera_name,...}}, order: [{id}] }
+       * Label: name → camera_name → id. Honor order array.
+       */
+      function normalizePresetList(data) {
+        if (!data || typeof data !== "object") return [];
+
+        const root =
+          data.presets || data.order
+            ? data
+            : data.return && typeof data.return === "object"
+              ? data.return
+              : data;
+
+        if (Array.isArray(root)) {
+          return root
+            .map((p) => {
+              if (typeof p === "string" || typeof p === "number") {
+                return { id: String(p), name: String(p) };
+              }
+              const id = String(p.id ?? p.preset_id ?? p.name ?? "");
+              const name =
+                (p.name && String(p.name).trim()) ||
+                (p.camera_name && String(p.camera_name).trim()) ||
+                (p.label && String(p.label).trim()) ||
+                id;
+              return { id, name, store: p.store };
+            })
+            .filter((p) => p.id);
+        }
+
+        let presetsMap = root.presets;
+        if (
+          !presetsMap &&
+          root &&
+          typeof root === "object" &&
+          !Array.isArray(root) &&
+          !root.order
+        ) {
+          const vals = Object.values(root);
+          if (
+            vals.length &&
+            vals.every(
+              (v) =>
+                v &&
+                typeof v === "object" &&
+                (v.id != null || v.name != null || v.store != null),
+            )
+          ) {
+            presetsMap = root;
+          }
+        }
+
+        if (!presetsMap || typeof presetsMap !== "object") return [];
+
+        const byId = new Map();
+        for (const [key, meta] of Object.entries(presetsMap)) {
+          if (!meta || typeof meta !== "object") continue;
+          // Skip structural keys if map was the root by mistake
+          if (key === "order" || key === "stores" || key === "value_keys")
+            continue;
+          const id = String(meta.id ?? key);
+          if (!id) continue;
+          const name =
+            (meta.name && String(meta.name).trim()) ||
+            (meta.camera_name && String(meta.camera_name).trim()) ||
+            (meta.label && String(meta.label).trim()) ||
+            id;
+          byId.set(id, {
+            id,
+            name,
+            store: meta.store,
+            camera_name: meta.camera_name,
+            thumbnail: meta.thumbnail,
+          });
+        }
+
+        const order = Array.isArray(root.order) ? root.order : null;
+        if (order && order.length) {
+          const ordered = [];
+          const seen = new Set();
+          for (const entry of order) {
+            const id = String(
+              typeof entry === "object" && entry ? (entry.id ?? entry) : entry,
+            );
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            if (byId.has(id)) ordered.push(byId.get(id));
+          }
+          for (const [id, p] of byId) {
+            if (!seen.has(id)) ordered.push(p);
+          }
+          return ordered;
+        }
+
+        return [...byId.values()];
+      }
+
       async function loadPresetsForDevice(deviceUuid) {
         try {
           const data = await callPtz("ptz_preset_get_list", {
             device: deviceUuid,
           });
-          const payload = data.presets ?? data.responseData?.presets ?? data;
-          if (Array.isArray(payload)) return payload;
-          if (payload && typeof payload === "object") {
-            return Object.entries(payload).map(([id, meta]) => ({
-              id,
-              name: (meta && (meta.name || meta.label)) || id,
-              ...(meta && typeof meta === "object" ? meta : {}),
-            }));
+          const list = normalizePresetList(data);
+          if (!list.length) {
+            console.warn(
+              "ptz_preset_get_list empty/unparsed for",
+              deviceUuid,
+              data,
+            );
+          } else {
+            console.info(
+              "presets for",
+              deviceUuid,
+              list.map((p) => p.id + "=" + p.name),
+            );
           }
-          return [];
+          return list;
         } catch (err) {
           console.warn("ptz_preset_get_list", deviceUuid, err);
           return [];
@@ -590,136 +732,251 @@
         btn.addEventListener("contextmenu", (e) => e.preventDefault());
       }
 
-      // Space + drag on preview = compass vector pan/tilt
-      let spaceHeld = false;
+      // Active compass for Space engage (last used / hovered PTZ card)
+      let activeCompass = null;
+      const compassRegistry = new Map(); // deviceUuid -> controller
+
       window.addEventListener("keydown", (e) => {
         if (e.code !== "Space" || e.repeat) return;
         const tag = (e.target && e.target.tagName) || "";
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         e.preventDefault();
-        spaceHeld = true;
-        document
-          .querySelectorAll(".preview-wrap[data-has-ptz='1']")
-          .forEach((el) => el.classList.add("vector-active"));
+        if (activeCompass) activeCompass.engage(true);
       });
       window.addEventListener("keyup", (e) => {
         if (e.code === "Space") {
-          spaceHeld = false;
-          document
-            .querySelectorAll(".preview-wrap")
-            .forEach((el) => el.classList.remove("vector-active"));
+          if (activeCompass) activeCompass.engage(false);
         }
       });
       window.addEventListener("blur", () => {
-        spaceHeld = false;
-        document
-          .querySelectorAll(".preview-wrap")
-          .forEach((el) => el.classList.remove("vector-active"));
+        if (activeCompass) activeCompass.engage(false);
       });
 
-      function bindVectorDrag(wrap, deviceUuid) {
-        const line = wrap.querySelector(".vector-line");
-        const head = wrap.querySelector(".vector-head");
+      /**
+       * Compass unit-vector control:
+       * - Drag on dial to set direction + magnitude (unit disk)
+       * - Hold Space or GO to move at that vector
+       * - Hold Live while dragging to move immediately
+       */
+      function createCompassControl(deviceUuid) {
+        const root = document.createElement("div");
+        root.className = "compass";
+        root.innerHTML = `
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="46" fill="#0f1115" stroke="#3a4356" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="30" fill="none" stroke="#2b3240" stroke-width="0.8" stroke-dasharray="2 2"/>
+            <circle cx="50" cy="50" r="14" fill="none" stroke="#2b3240" stroke-width="0.6"/>
+            <!-- N E S W -->
+            <text x="50" y="12" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">N</text>
+            <text x="50" y="96" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">S</text>
+            <text x="8" y="53" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">W</text>
+            <text x="92" y="53" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="system-ui">E</text>
+            <line x1="50" y1="16" x2="50" y2="20" stroke="#64748b" stroke-width="1"/>
+            <line x1="50" y1="80" x2="50" y2="84" stroke="#64748b" stroke-width="1"/>
+            <line x1="16" y1="50" x2="20" y2="50" stroke="#64748b" stroke-width="1"/>
+            <line x1="80" y1="50" x2="84" y2="50" stroke="#64748b" stroke-width="1"/>
+            <!-- unit vector -->
+            <line class="c-line" x1="50" y1="50" x2="50" y2="50" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
+            <circle class="c-head" cx="50" cy="50" r="3.5" fill="#86efac"/>
+            <circle cx="50" cy="50" r="2" fill="#22c55e"/>
+          </svg>`;
+
+        const line = root.querySelector(".c-line");
+        const head = root.querySelector(".c-head");
+
+        const meta = document.createElement("div");
+        meta.className = "compass-meta";
+        const readout = document.createElement("div");
+        readout.className = "readout";
+        readout.textContent = "vec 0.00 · speed 0%";
+        const row = document.createElement("div");
+        row.className = "row";
+        const goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.textContent = "GO";
+        goBtn.title = "Hold to move at set vector (or hold Space)";
+        const liveBtn = document.createElement("button");
+        liveBtn.type = "button";
+        liveBtn.textContent = "Live";
+        liveBtn.title = "When on, dragging the compass moves immediately";
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.textContent = "Zero";
+        clearBtn.title = "Clear vector";
+        const homeBtn = document.createElement("button");
+        homeBtn.type = "button";
+        homeBtn.textContent = "⌂";
+        homeBtn.title = "Home";
+        row.append(goBtn, liveBtn, clearBtn, homeBtn);
+        meta.append(readout, row);
+
+        const wrap = document.createElement("div");
+        wrap.style.display = "flex";
+        wrap.style.gap = "10px";
+        wrap.style.alignItems = "center";
+        wrap.append(root, meta);
+
+        let ux = 0; // unit disk -1..1 (pan)
+        let uy = 0; // unit disk -1..1 (tilt, + = up)
+        let liveMode = false;
+        let engaged = false;
         let dragging = false;
         let lastSent = 0;
-        let lastAxes = { pan: 0, tilt: 0 };
+        const deadzone = 0.06;
 
-        const deadzone = 0.08;
-
-        function axesFromEvent(e) {
-          const rect = wrap.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          // Normalize by half-size; clamp to unit circle-ish
-          let nx = (e.clientX - cx) / (rect.width / 2);
-          let ny = (e.clientY - cy) / (rect.height / 2);
-          nx = Math.max(-1, Math.min(1, nx));
-          ny = Math.max(-1, Math.min(1, ny));
-          // Screen: right = +pan, up on screen = +tilt (invert Y)
-          let pan = nx;
-          let tilt = -ny;
-          const mag = Math.hypot(pan, tilt);
-          if (mag < deadzone) {
-            pan = 0;
-            tilt = 0;
-          } else if (mag > 1) {
-            pan /= mag;
-            tilt /= mag;
-          }
-          // Scale by move/fast speed
-          const scale = e.shiftKey ? fastSpeed : moveSpeed;
-          return {
-            pan: pan * scale,
-            tilt: tilt * scale,
-            nx,
-            ny: -tilt / (scale || 1),
-          };
-        }
-
-        function drawVector(nx, ny) {
-          // nx, ny in -1..1 from center (ny already screen-up positive for tilt)
-          const x2 = 50 + nx * 45;
-          const y2 = 50 - ny * 45; // SVG y grows down
+        function draw() {
+          const x2 = 50 + ux * 40;
+          const y2 = 50 - uy * 40;
           line.setAttribute("x2", String(x2));
           line.setAttribute("y2", String(y2));
           head.setAttribute("cx", String(x2));
           head.setAttribute("cy", String(y2));
+          const mag = Math.hypot(ux, uy);
+          const deg = mag < deadzone ? 0 : (Math.atan2(ux, uy) * 180) / Math.PI; // 0 = N
+          readout.textContent = `vec ${mag.toFixed(2)} · ${deg.toFixed(0)}° · speed ${Math.round(mag * 100)}%`;
         }
 
-        async function sendAxes(axes) {
+        function axes() {
+          const mag = Math.hypot(ux, uy);
+          if (mag < deadzone) return { pan: 0, tilt: 0 };
+          // scale by global moveSpeed (vector already encodes relative speed)
+          return {
+            pan: ux * moveSpeed,
+            tilt: uy * moveSpeed,
+          };
+        }
+
+        async function sendMove() {
           const now = performance.now();
-          if (now - lastSent < 50) return; // ~20 Hz
+          if (now - lastSent < 45) return;
           lastSent = now;
-          lastAxes = axes;
+          const a = axes();
           try {
-            await ptzMove(deviceUuid, { pan: axes.pan, tilt: axes.tilt });
+            if (a.pan === 0 && a.tilt === 0) await ptzStop(deviceUuid);
+            else await ptzMove(deviceUuid, a);
           } catch (err) {
-            console.warn("vector ptz_move", err);
+            console.warn("compass move", err);
           }
         }
 
-        const onMove = (e) => {
-          if (!dragging) return;
-          const a = axesFromEvent(e);
-          drawVector(
-            a.pan / ((e.shiftKey ? fastSpeed : moveSpeed) || 1),
-            a.tilt / ((e.shiftKey ? fastSpeed : moveSpeed) || 1),
-          );
-          sendAxes(a);
-        };
+        async function engage(on) {
+          engaged = on;
+          root.classList.toggle("engaged", on);
+          goBtn.classList.toggle("active", on);
+          if (on) {
+            await sendMove();
+            // keep sending while engaged in case of network drop
+            if (!root._engageTimer) {
+              root._engageTimer = setInterval(() => {
+                if (engaged) sendMove();
+              }, 200);
+            }
+          } else {
+            if (root._engageTimer) {
+              clearInterval(root._engageTimer);
+              root._engageTimer = null;
+            }
+            try {
+              await ptzStop(deviceUuid);
+            } catch (_) {}
+          }
+        }
 
-        const onUp = async () => {
-          if (!dragging) return;
-          dragging = false;
-          wrap.classList.remove("vector-dragging");
-          wrap.releasePointerCapture?.(wrap._vectorPointerId);
-          drawVector(0, 0);
-          try {
-            await ptzStop(deviceUuid);
-          } catch (_) {}
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-        };
+        function setFromEvent(e) {
+          const rect = root.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let nx = (e.clientX - cx) / (rect.width / 2);
+          let ny = (e.clientY - cy) / (rect.height / 2);
+          // clamp to unit circle
+          const m = Math.hypot(nx, ny);
+          if (m > 1) {
+            nx /= m;
+            ny /= m;
+          }
+          ux = nx;
+          uy = -ny; // screen up → +tilt
+          if (Math.hypot(ux, uy) < deadzone) {
+            ux = 0;
+            uy = 0;
+          }
+          draw();
+        }
 
-        wrap.addEventListener("pointerdown", (e) => {
-          if (!spaceHeld && !e.altKey) return; // Space (or Alt) + drag
+        root.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
           e.preventDefault();
+          activeCompass = controller;
           dragging = true;
-          wrap._vectorPointerId = e.pointerId;
-          try {
-            wrap.setPointerCapture(e.pointerId);
-          } catch (_) {}
-          wrap.classList.add("vector-dragging");
-          const a = axesFromEvent(e);
-          drawVector(
-            a.pan / ((e.shiftKey ? fastSpeed : moveSpeed) || 1),
-            a.tilt / ((e.shiftKey ? fastSpeed : moveSpeed) || 1),
-          );
-          sendAxes(a);
-          window.addEventListener("pointermove", onMove);
-          window.addEventListener("pointerup", onUp);
+          root.setPointerCapture(e.pointerId);
+          setFromEvent(e);
+          if (liveMode) {
+            root.classList.add("live-drag");
+            engage(true);
+          }
         });
+        root.addEventListener("pointermove", (e) => {
+          if (!dragging) return;
+          setFromEvent(e);
+          if (liveMode || engaged) sendMove();
+        });
+        const endDrag = async (e) => {
+          if (!dragging) return;
+          dragging = false;
+          try {
+            root.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+          if (liveMode) {
+            root.classList.remove("live-drag");
+            await engage(false);
+          }
+        };
+        root.addEventListener("pointerup", endDrag);
+        root.addEventListener("pointercancel", endDrag);
+
+        root.addEventListener("pointerenter", () => {
+          activeCompass = controller;
+        });
+
+        goBtn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          activeCompass = controller;
+          engage(true);
+        });
+        goBtn.addEventListener("pointerup", () => engage(false));
+        goBtn.addEventListener("pointerleave", () => {
+          if (engaged && !liveMode) engage(false);
+        });
+
+        liveBtn.addEventListener("click", () => {
+          liveMode = !liveMode;
+          liveBtn.classList.toggle("active", liveMode);
+          liveBtn.textContent = liveMode ? "Live ✓" : "Live";
+        });
+
+        clearBtn.addEventListener("click", async () => {
+          ux = 0;
+          uy = 0;
+          draw();
+          await engage(false);
+        });
+
+        homeBtn.addEventListener("click", () => ptzHome(deviceUuid));
+
+        draw();
+
+        const controller = {
+          el: wrap,
+          engage,
+          deviceUuid,
+          setVector(pan, tilt) {
+            ux = pan;
+            uy = tilt;
+            draw();
+          },
+        };
+        compassRegistry.set(deviceUuid, controller);
+        return controller;
       }
 
       // ---------- config build / save ----------
@@ -1141,38 +1398,12 @@
 
           const previewWrap = document.createElement("div");
           previewWrap.className = "preview-wrap";
-          if (device) previewWrap.dataset.hasPtz = "1";
 
           const img = document.createElement("img");
           img.id = `img-${cam.id}`;
           img.alt = `${cam.label || cam.source || cam.id} preview`;
           img.draggable = false;
           previewWrap.appendChild(img);
-
-          const overlay = document.createElement("div");
-          overlay.className = "vector-overlay";
-          overlay.innerHTML = `
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-              <circle cx="50" cy="50" r="3" fill="#22c55e" opacity="0.9"/>
-              <line class="vector-line" x1="50" y1="50" x2="50" y2="50"
-                stroke="#22c55e" stroke-width="1.5" stroke-linecap="round"/>
-              <circle class="vector-head" cx="50" cy="50" r="2.5" fill="#86efac"/>
-              <!-- compass ticks -->
-              <line x1="50" y1="8" x2="50" y2="14" stroke="#64748b" stroke-width="1"/>
-              <line x1="50" y1="86" x2="50" y2="92" stroke="#64748b" stroke-width="1"/>
-              <line x1="8" y1="50" x2="14" y2="50" stroke="#64748b" stroke-width="1"/>
-              <line x1="86" y1="50" x2="92" y2="50" stroke="#64748b" stroke-width="1"/>
-            </svg>`;
-          previewWrap.appendChild(overlay);
-
-          if (device) {
-            const hint = document.createElement("div");
-            hint.className = "space-hint";
-            hint.textContent = "Hold Space + drag to pan";
-            previewWrap.appendChild(hint);
-            bindVectorDrag(previewWrap, device.device);
-          }
-
           card.appendChild(previewWrap);
 
           if (device) {
@@ -1181,7 +1412,8 @@
             if (!presets.length) {
               const empty = document.createElement("span");
               empty.className = "muted";
-              empty.textContent = "No presets";
+              empty.textContent =
+                "No presets from obs-ptz (check names in dock + WebSocket access)";
               presetRow.appendChild(empty);
             } else {
               for (const p of presets) {
@@ -1190,7 +1422,7 @@
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.textContent = label;
-                btn.title = `Recall ${label}`;
+                btn.title = `Recall ${label} (${id})`;
                 btn.onclick = async () => {
                   try {
                     await recallPreset(device.device, id);
@@ -1207,8 +1439,9 @@
             const controls = document.createElement("div");
             controls.className = "ptz-controls-row";
 
-            const pad = document.createElement("div");
-            pad.className = "ptz-pad";
+            const compass = createCompassControl(device.device);
+            controls.appendChild(compass.el);
+
             const mkBtn = (label, title) => {
               const b = document.createElement("button");
               b.type = "button";
@@ -1216,30 +1449,6 @@
               b.title = title;
               return b;
             };
-
-            const up = mkBtn("▲", "Tilt up");
-            const left = mkBtn("◀", "Pan left");
-            const home = mkBtn("⌂", "Home");
-            const right = mkBtn("▶", "Pan right");
-            const down = mkBtn("▼", "Tilt down");
-            pad.append(
-              document.createElement("div"),
-              up,
-              document.createElement("div"),
-              left,
-              home,
-              right,
-              document.createElement("div"),
-              down,
-              document.createElement("div"),
-            );
-
-            const spd = (fast) => (fast ? fastSpeed : moveSpeed);
-            bindHoldMove(up, device.device, (fast) => ({ tilt: spd(fast) }));
-            bindHoldMove(down, device.device, (fast) => ({ tilt: -spd(fast) }));
-            bindHoldMove(left, device.device, (fast) => ({ pan: -spd(fast) }));
-            bindHoldMove(right, device.device, (fast) => ({ pan: spd(fast) }));
-            home.onclick = () => ptzHome(device.device);
 
             const zf = document.createElement("div");
             zf.className = "ptz-zoom-focus";
@@ -1283,13 +1492,13 @@
             stopBtn.onclick = () => ptzStop(device.device);
             zf.append(zoomRow, focusRow, stopBtn);
 
-            controls.append(pad, zf);
+            controls.appendChild(zf);
             card.appendChild(controls);
 
             const speedHint = document.createElement("div");
             speedHint.className = "ptz-speed";
             speedHint.textContent =
-              "Space+drag preview = compass pan · arrows/hold · Shift = fast";
+              "Drag compass to set vector · Hold GO or Space to move · Live = drag moves immediately";
             card.appendChild(speedHint);
           } else {
             const no = document.createElement("div");
