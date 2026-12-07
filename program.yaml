@@ -8,11 +8,9 @@ settings:
   default_speaker_hide_sec: 20
   cameras:
     - id: "cam1"
-      label: "Camera 1"
       source: "Camera 1"
       scene: "Camera 1"
     - id: "cam2"
-      label: "Camera 2"
       source: "Camera 2"
       scene: "Camera 2"
   presets:
