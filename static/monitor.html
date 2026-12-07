@@ -275,6 +275,30 @@
         font-size: 0.75rem;
         color: #9ca3af;
       }
+      .speed-ctl {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.85rem;
+        color: #cbd5e1;
+      }
+      .speed-ctl input {
+        width: 110px;
+      }
+      #speed-readout {
+        min-width: 7.5em;
+        font-variant-numeric: tabular-nums;
+      }
+      #speed-readout.fast {
+        color: #f97316;
+      }
+      #speed-readout.slow {
+        color: #38bdf8;
+      }
+      button.af-on {
+        background: #166534;
+        border-color: #22c55e;
+      }
       button,
       select {
         background: #232936;
@@ -292,6 +316,10 @@
       }
       button:hover {
         background: #2e3748;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
       }
       button:active,
       button.active {
@@ -426,6 +454,15 @@
         >
           Rescan
         </button>
+        <label
+          class="speed-ctl"
+          title="Normal PTZ speed. Hold Shift for fast, Ctrl for slow."
+        >
+          Speed
+          <input type="range" id="speed" min="10" max="100" step="5" />
+          <span id="speed-readout"></span>
+        </label>
+        <span id="gamepad-status" class="muted"></span>
         <span id="status">Connecting...</span>
       </div>
     </div>
@@ -471,9 +508,16 @@
       let isPolling = false;
       let ptzDevices = [];
       let videoInputs = []; // from GetInputList
-      let moveSpeed = 0.5;
+      // Speed: the slider sets "normal"; hold Shift for fast, Ctrl for slow.
+      // Applies to the compass, zoom/focus buttons and the gamepad alike.
+      let moveSpeed = 0.6;
       let fastSpeed = 1.0;
-      let draftPairs = []; // { id, label, source, ptz_device, scene? }
+      let slowSpeed = 0.2;
+      const mods = { shift: false, ctrl: false };
+      const activeMovers = new Set(); // resend fns for moves in progress
+      let draftPairs = []; // { id, source, ptz_device, scene? }
+      let sceneNames = []; // from GetSceneList
+      let sceneSources = new Map(); // scene name -> Set(source names)
 
       const LS_KEY = "camera_monitor_pairs_v1";
 
@@ -595,8 +639,57 @@
         return videoInputs;
       }
 
+      /** Scene list plus which sources each scene contains. */
+      async function listScenes() {
+        try {
+          const res = await obs.call("GetSceneList");
+          sceneNames = (res.scenes || [])
+            .map((sc) => sc.sceneName)
+            .filter(Boolean)
+            .reverse(); // OBS lists bottom-up; show in dock order
+          const entries = await Promise.all(
+            sceneNames.map(async (n) => [n, await sceneSourceNames(n)]),
+          );
+          sceneSources = new Map(entries);
+        } catch (err) {
+          console.warn("GetSceneList:", err);
+          sceneNames = [];
+          sceneSources = new Map();
+        }
+        return sceneNames;
+      }
+
       /**
-       * ptz_preset_get_list → { presets: {id: {id,name,camera_name,...}}, order: [{id}] }
+       * Best scene for a camera source: of the scenes that contain it, the
+       * one with the fewest sources (a dedicated camera scene), ties broken
+       * by name match.
+       */
+      function guessScene(sourceName) {
+        if (!sourceName) return undefined;
+        let best;
+        let bestKey = null;
+        for (const [scene, sources] of sceneSources) {
+          if (!sources.has(sourceName)) continue;
+          const key = [sources.size, -nameScore(scene, sourceName)];
+          if (
+            !bestKey ||
+            key[0] < bestKey[0] ||
+            (key[0] === bestKey[0] && key[1] < bestKey[1])
+          ) {
+            best = scene;
+            bestKey = key;
+          }
+        }
+        return best;
+      }
+
+      /** Card title comes from OBS: the camera's scene, else its source. */
+      function cameraName(cam) {
+        return cam.scene || cam.source || cam.id;
+      }
+
+      /**
+       * ptz_preset_get_list →{ presets: {id: {id,name,camera_name,...}}, order: [{id}] }
        * Label: name → camera_name → id. Honor order array.
        */
       function normalizePresetList(data) {
@@ -740,6 +833,76 @@
         } catch (_) {}
       }
 
+      // ---------- focus / autofocus ----------
+      const ptzStates = new Map(); // device UUID -> last ptz_get_state
+
+      async function loadPtzState(deviceUuid) {
+        try {
+          const data = await callPtz("ptz_get_state", {
+            device: deviceUuid,
+            state: {},
+          });
+          if (data && data.state) ptzStates.set(deviceUuid, data.state);
+        } catch (err) {
+          console.warn("ptz_get_state", deviceUuid, err);
+        }
+        return ptzStates.get(deviceUuid) || null;
+      }
+
+      /** Show AF on/off and grey out what the camera can't do. */
+      function applyFocusState(state, afBtn, onceBtn) {
+        const features = state && state.features;
+        if (afBtn) {
+          const on = !!(state && state.focus_af_enabled);
+          afBtn.classList.toggle("af-on", on);
+          afBtn.textContent = on ? "AF on" : "AF off";
+          afBtn.disabled = !!features && !features.autofocus;
+        }
+        if (onceBtn) {
+          onceBtn.disabled = !!features && !features.focus_onetouch;
+        }
+      }
+
+      function refreshFocusButtons(deviceUuid) {
+        const state = ptzStates.get(deviceUuid);
+        const afBtn = document.querySelector(
+          `[data-af-device="${deviceUuid}"]`,
+        );
+        const onceBtn = document.querySelector(
+          `[data-af-once-device="${deviceUuid}"]`,
+        );
+        applyFocusState(state, afBtn, onceBtn);
+      }
+
+      async function setAutofocus(deviceUuid, on) {
+        try {
+          await callPtz("ptz_request_state", {
+            device: deviceUuid,
+            state: { focus_af_enabled: on },
+          });
+        } catch (err) {
+          statusEl.textContent = "Autofocus failed: " + (err.message || err);
+          return;
+        }
+        // The camera confirms with ptz_state_changed; re-read in case that
+        // event doesn't reach us.
+        setTimeout(async () => {
+          await loadPtzState(deviceUuid);
+          refreshFocusButtons(deviceUuid);
+        }, 400);
+      }
+
+      async function focusOnce(deviceUuid) {
+        try {
+          await callPtz("ptz_trigger", {
+            device: deviceUuid,
+            name: "focus_onetouch",
+          });
+        } catch (err) {
+          statusEl.textContent = "Focus once failed: " + (err.message || err);
+        }
+      }
+
       /** Map PTZ device UUID → camera id; clears selection if unknown */
       function applySelectedPtzDevice(deviceUuid) {
         selectedPtzDevice = deviceUuid || "";
@@ -755,6 +918,11 @@
         );
         selectedCameraId = cam ? cam.id : "";
         updateCardBadges();
+        // Gamepad follows the PTZ dock selection
+        if (cam && gamepadTimer && gamepadDevice !== selectedPtzDevice) {
+          gamepadDevice = selectedPtzDevice;
+          showGamepadTarget();
+        }
       }
 
       async function refreshPtzSelection() {
@@ -767,22 +935,73 @@
         }
       }
 
-      function bindHoldMove(btn, deviceUuid, getAxes) {
+      // ---------- speed modes ----------
+      function speedMode() {
+        if (mods.shift) return "fast";
+        if (mods.ctrl) return "slow";
+        return "normal";
+      }
+
+      function currentSpeed() {
+        const m = speedMode();
+        if (m === "fast") return fastSpeed;
+        if (m === "slow") return slowSpeed;
+        return moveSpeed;
+      }
+
+      function updateSpeedReadout() {
+        const el = document.getElementById("speed-readout");
+        if (!el) return;
+        const m = speedMode();
+        const name = m === "fast" ? "Fast" : m === "slow" ? "Slow" : "Normal";
+        el.textContent = `${name} ${Math.round(currentSpeed() * 100)}%`;
+        el.className = m === "normal" ? "" : m;
+      }
+
+      /** Track Shift/Ctrl; re-send any move in progress at the new speed. */
+      function setMods(e) {
+        const shift = !!e.shiftKey;
+        const ctrl = !!e.ctrlKey;
+        if (shift === mods.shift && ctrl === mods.ctrl) return;
+        mods.shift = shift;
+        mods.ctrl = ctrl;
+        updateSpeedReadout();
+        for (const resend of activeMovers) resend();
+      }
+
+      window.addEventListener("keydown", setMods);
+      window.addEventListener("keyup", setMods);
+      window.addEventListener("blur", () => setMods({}));
+
+      function scaleAxes(dir, speed) {
+        const out = {};
+        for (const [k, v] of Object.entries(dir)) out[k] = v * speed;
+        return out;
+      }
+
+      /** Hold-to-move button. `dir` is a unit direction, e.g. { zoom: 1 }. */
+      function bindHoldMove(btn, deviceUuid, dir) {
         let active = false;
-        const start = async (e) => {
-          e.preventDefault();
-          if (active) return;
-          active = true;
-          btn.classList.add("active");
+        const send = async () => {
           try {
-            await ptzMove(deviceUuid, getAxes(!!e.shiftKey));
+            await ptzMove(deviceUuid, scaleAxes(dir, currentSpeed()));
           } catch (err) {
             console.warn("ptz_move", err);
           }
         };
+        const start = async (e) => {
+          e.preventDefault();
+          if (active) return;
+          active = true;
+          setMods(e);
+          btn.classList.add("active");
+          activeMovers.add(send);
+          await send();
+        };
         const stop = async () => {
           if (!active) return;
           active = false;
+          activeMovers.delete(send);
           btn.classList.remove("active");
           try {
             await ptzStop(deviceUuid);
@@ -853,7 +1072,7 @@
         meta.className = "compass-meta";
         const readout = document.createElement("div");
         readout.className = "readout";
-        readout.textContent = "vec 0.00 · speed 0%";
+        readout.textContent = "vec 0.00 · 0°";
         const row = document.createElement("div");
         row.className = "row";
         const goBtn = document.createElement("button");
@@ -941,22 +1160,23 @@
           head.setAttribute("cy", String(y2));
           const mag = Math.hypot(ux, uy);
           const deg = mag < deadzone ? 0 : (Math.atan2(ux, uy) * 180) / Math.PI; // 0 = N
-          readout.textContent = `vec ${mag.toFixed(2)} · ${deg.toFixed(0)}° · speed ${Math.round(mag * 100)}%`;
+          readout.textContent = `vec ${mag.toFixed(2)} · ${deg.toFixed(0)}°`;
         }
 
         function axes() {
           const mag = Math.hypot(ux, uy);
           if (mag < deadzone) return { pan: 0, tilt: 0 };
-          // scale by global moveSpeed (vector already encodes relative speed)
+          // vector length = fraction of the current speed (normal/fast/slow)
+          const s = currentSpeed();
           return {
-            pan: ux * moveSpeed,
-            tilt: uy * moveSpeed,
+            pan: ux * s,
+            tilt: uy * s,
           };
         }
 
-        async function sendMove() {
+        async function sendMove(force = false) {
           const now = performance.now();
-          if (now - lastSent < 45) return;
+          if (!force && now - lastSent < 45) return;
           lastSent = now;
           const a = axes();
           try {
@@ -967,10 +1187,14 @@
           }
         }
 
+        const resend = () => sendMove(true);
+
         async function engage(on) {
           engaged = on;
           root.classList.toggle("engaged", on);
           goBtn.classList.toggle("active", on);
+          if (on) activeMovers.add(resend);
+          else activeMovers.delete(resend);
           if (on) {
             await sendMove();
             // keep sending while engaged in case of network drop
@@ -1014,6 +1238,7 @@
         root.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
           e.preventDefault();
+          setMods(e);
           activeCompass = controller;
           dragging = true;
           root.setPointerCapture(e.pointerId);
@@ -1048,6 +1273,7 @@
 
         goBtn.addEventListener("pointerdown", (e) => {
           e.preventDefault();
+          setMods(e);
           activeCompass = controller;
           engage(true);
         });
@@ -1087,6 +1313,116 @@
         return controller;
       }
 
+      // ---------- gamepad ----------
+      // Left stick = pan/tilt, right trigger = zoom in, left trigger = zoom
+      // out, LB/RB = previous/next camera, A = focus once. Shift/Ctrl on the
+      // keyboard still switch fast/slow. Starts on the camera selected in the
+      // PTZ dock (or the last compass used).
+      const gamepadStatus = document.getElementById("gamepad-status");
+      let gamepadTimer = null;
+      let gamepadDevice = "";
+      let gamepadLast = { pan: 0, tilt: 0, zoom: 0, at: 0 };
+      let gamepadPrevButtons = [];
+
+      function ptzCameras() {
+        return cameras.filter((c) => c._ptzDevice);
+      }
+
+      function gamepadTargetCam() {
+        const list = ptzCameras();
+        if (!list.length) return null;
+        let cam = list.find((c) => c._ptzDevice.device === gamepadDevice);
+        if (!cam && selectedPtzDevice)
+          cam = list.find((c) => c._ptzDevice.device === selectedPtzDevice);
+        if (!cam && activeCompass)
+          cam = list.find(
+            (c) => c._ptzDevice.device === activeCompass.deviceUuid,
+          );
+        cam = cam || list[0];
+        gamepadDevice = cam._ptzDevice.device;
+        return cam;
+      }
+
+      function showGamepadTarget() {
+        const cam = gamepadTargetCam();
+        gamepadStatus.textContent = cam
+          ? `🎮 ${cameraName(cam)}`
+          : "🎮 no PTZ camera";
+      }
+
+      async function cycleGamepadCamera(step) {
+        const list = ptzCameras();
+        if (!list.length) return;
+        const cur = gamepadTargetCam();
+        // stop the camera we're leaving
+        if (gamepadLast.pan || gamepadLast.tilt || gamepadLast.zoom) {
+          gamepadLast = { pan: 0, tilt: 0, zoom: 0, at: 0 };
+          ptzStop(cur._ptzDevice.device).catch(() => {});
+        }
+        const i = list.indexOf(cur);
+        const next = list[(i + step + list.length) % list.length];
+        gamepadDevice = next._ptzDevice.device;
+        showGamepadTarget();
+      }
+
+      function stickAxis(v, dead = 0.15) {
+        const a = Math.abs(v);
+        if (a < dead) return 0;
+        return (Math.sign(v) * (a - dead)) / (1 - dead);
+      }
+
+      function pollGamepad() {
+        const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
+        if (!pad) return;
+        const cam = gamepadTargetCam();
+        if (!cam) return;
+        const device = cam._ptzDevice.device;
+
+        const pressed = pad.buttons.map((b) => b.pressed);
+        const edge = (i) => pressed[i] && !gamepadPrevButtons[i];
+        if (edge(4)) cycleGamepadCamera(-1);
+        if (edge(5)) cycleGamepadCamera(1);
+        if (edge(0)) focusOnce(device);
+        gamepadPrevButtons = pressed;
+
+        const s = currentSpeed();
+        const pan = stickAxis(pad.axes[0] || 0) * s;
+        const tilt = -stickAxis(pad.axes[1] || 0) * s; // stick up = tilt up
+        const zt = (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0);
+        const zoom = stickAxis(zt, 0.08) * s;
+
+        const moving = pan || tilt || zoom;
+        const wasMoving =
+          gamepadLast.pan || gamepadLast.tilt || gamepadLast.zoom;
+        const now = performance.now();
+        const changed =
+          Math.abs(pan - gamepadLast.pan) > 0.03 ||
+          Math.abs(tilt - gamepadLast.tilt) > 0.03 ||
+          Math.abs(zoom - gamepadLast.zoom) > 0.03;
+        if (moving && (changed || now - gamepadLast.at > 250)) {
+          gamepadLast = { pan, tilt, zoom, at: now };
+          ptzMove(device, { pan, tilt, zoom }).catch((err) =>
+            console.warn("gamepad move", err),
+          );
+        } else if (!moving && wasMoving) {
+          gamepadLast = { pan: 0, tilt: 0, zoom: 0, at: now };
+          ptzStop(device).catch((err) => console.warn("gamepad stop", err));
+        }
+      }
+
+      window.addEventListener("gamepadconnected", () => {
+        showGamepadTarget();
+        if (!gamepadTimer) gamepadTimer = setInterval(pollGamepad, 50);
+      });
+      window.addEventListener("gamepaddisconnected", () => {
+        if ([...(navigator.getGamepads?.() || [])].some(Boolean)) return;
+        clearInterval(gamepadTimer);
+        gamepadTimer = null;
+        gamepadStatus.textContent = "";
+        const cam = gamepadTargetCam();
+        if (cam) ptzStop(cam._ptzDevice.device).catch(() => {});
+      });
+
       // ---------- config build / save ----------
       function loadLocalPairs() {
         try {
@@ -1108,7 +1444,6 @@
           .filter((p) => p.source)
           .map((p, i) => ({
             id: p.id || `cam${i + 1}`,
-            label: p.label || p.source,
             source: p.source,
             ptz_device: p.ptz_device || "",
             scene: p.scene || undefined,
@@ -1122,7 +1457,6 @@
         if (local && local.length) {
           return local.map((p, i) => ({
             id: p.id || `cam${i + 1}`,
-            label: p.label || p.source || `cam${i + 1}`,
             source: p.source || "",
             ptz_device: p.ptz_device || "",
             scene: p.scene,
@@ -1134,7 +1468,6 @@
         if (Array.isArray(settings.cameras) && settings.cameras.length) {
           return settings.cameras.map((c, i) => ({
             id: c.id || `cam${i + 1}`,
-            label: c.label || c.source || `cam${i + 1}`,
             source: c.source || "",
             ptz_device: c.ptz_device || "",
             scene: c.scene,
@@ -1168,13 +1501,9 @@
           if (match) used.add(match.device.device);
           pairs.push({
             id: existing?.id || `cam${idx}`,
-            label:
-              existing?.label ||
-              source.replace(/\s*-\s*USB.*$/i, "").trim() ||
-              source,
             source,
             ptz_device: existing?.ptz_device || match?.device?.device || "",
-            scene: existing?.scene,
+            scene: existing?.scene || guessScene(source),
             _matchScore: existing?.ptz_device ? 90 : match?.score || 0,
             _matchReason: existing?.ptz_device
               ? "saved PTZ"
@@ -1190,10 +1519,15 @@
           const dev =
             ptzDevices.find((d) => d.device === cam.ptz_device) ||
             (cam.ptz_device
-              ? { device: cam.ptz_device, name: cam.label, source: cam.source }
+              ? {
+                  device: cam.ptz_device,
+                  name: cameraName(cam),
+                  source: cam.source,
+                }
               : null);
           cam._ptzDevice = dev && cam.ptz_device ? dev : null;
           if (cam._ptzDevice) {
+            await loadPtzState(cam._ptzDevice.device);
             if (Array.isArray(cam.ptz_presets) && cam.ptz_presets.length) {
               cam._presets = cam.ptz_presets.map((p) =>
                 typeof p === "string" || typeof p === "number"
@@ -1230,7 +1564,6 @@
           ...settings,
           cameras: cleaned.map((p) => ({
             id: p.id,
-            label: p.label,
             source: p.source,
             ptz_device: p.ptz_device || undefined,
             scene: p.scene || undefined,
@@ -1333,8 +1666,7 @@
           }
           srcSel.onchange = () => {
             draftPairs[i].source = srcSel.value;
-            draftPairs[i].label =
-              srcSel.value.replace(/\s*-\s*USB.*$/i, "").trim() || srcSel.value;
+            draftPairs[i].scene = guessScene(srcSel.value);
             // re-suggest PTZ
             const used = new Set(
               draftPairs
@@ -1351,11 +1683,27 @@
             renderPairPanel();
           };
           left.appendChild(srcSel);
-          const labelHint = document.createElement("div");
-          labelHint.className = "muted";
-          labelHint.style.marginTop = "4px";
-          labelHint.textContent = p.label ? `Label: ${p.label}` : "";
-          left.appendChild(labelHint);
+          // Scene: names the card and marks it LIVE/PREVIEW when that
+          // scene is in program/preview.
+          const sceneSel = document.createElement("select");
+          sceneSel.style.marginTop = "4px";
+          sceneSel.title = "Scene for this camera (names the card)";
+          sceneSel.innerHTML = `<option value="">— scene (optional) —</option>`;
+          const sceneOpts = [...sceneNames];
+          if (p.scene && !sceneOpts.includes(p.scene)) sceneOpts.push(p.scene);
+          for (const name of sceneOpts) {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = sceneNames.includes(name)
+              ? name
+              : name + " (configured)";
+            if (name === p.scene) opt.selected = true;
+            sceneSel.appendChild(opt);
+          }
+          sceneSel.onchange = () => {
+            draftPairs[i].scene = sceneSel.value || undefined;
+          };
+          left.appendChild(sceneSel);
 
           const arrow = document.createElement("span");
           arrow.textContent = "→";
@@ -1417,7 +1765,6 @@
         addRow.onclick = () => {
           draftPairs.push({
             id: `cam${draftPairs.length + 1}`,
-            label: "",
             source: "",
             ptz_device: "",
             _matchScore: 0,
@@ -1502,7 +1849,7 @@
           const header = document.createElement("div");
           header.className = "cam-header";
           header.innerHTML = `
-            <strong>${cam.label || cam.source || cam.id}</strong>
+            <strong>${cameraName(cam)}</strong>
             <div class="badges">
               <span class="badge live-badge">LIVE</span>
               <span class="badge sel-badge">PREVIEW</span>
@@ -1531,7 +1878,7 @@
 
           const img = document.createElement("img");
           img.id = `img-${cam.id}`;
-          img.alt = `${cam.label || cam.source || cam.id} preview`;
+          img.alt = `${cameraName(cam)} preview`;
           img.draggable = false;
           previewWrap.appendChild(img);
           card.appendChild(previewWrap);
@@ -1641,43 +1988,46 @@
             zf.className = "ptz-zoom-focus";
             const zoomRow = document.createElement("div");
             zoomRow.className = "row";
-            const zoomIn = mkBtn("Z+", "Zoom in");
-            const zoomOut = mkBtn("Z−", "Zoom out");
-            const zoomInFast = mkBtn("Z++", "Fast zoom in");
-            const zoomOutFast = mkBtn("Z−−", "Fast zoom out");
-            bindHoldMove(zoomIn, device.device, () => ({ zoom: moveSpeed }));
-            bindHoldMove(zoomOut, device.device, () => ({ zoom: -moveSpeed }));
-            bindHoldMove(zoomInFast, device.device, () => ({
-              zoom: fastSpeed,
-            }));
-            bindHoldMove(zoomOutFast, device.device, () => ({
-              zoom: -fastSpeed,
-            }));
-            zoomRow.append(zoomOutFast, zoomOut, zoomIn, zoomInFast);
+            const zoomIn = mkBtn("Z+", "Zoom in (Shift = fast, Ctrl = slow)");
+            const zoomOut = mkBtn("Z−", "Zoom out (Shift = fast, Ctrl = slow)");
+            bindHoldMove(zoomIn, device.device, { zoom: 1 });
+            bindHoldMove(zoomOut, device.device, { zoom: -1 });
+            zoomRow.append(zoomOut, zoomIn);
 
             const focusRow = document.createElement("div");
             focusRow.className = "row";
-            const focusNear = mkBtn("F+", "Focus near");
-            const focusFar = mkBtn("F−", "Focus far");
-            const focusNearFast = mkBtn("F++", "Fast focus near");
-            const focusFarFast = mkBtn("F−−", "Fast focus far");
-            bindHoldMove(focusNear, device.device, () => ({
-              focus: moveSpeed,
-            }));
-            bindHoldMove(focusFar, device.device, () => ({
-              focus: -moveSpeed,
-            }));
-            bindHoldMove(focusNearFast, device.device, () => ({
-              focus: fastSpeed,
-            }));
-            bindHoldMove(focusFarFast, device.device, () => ({
-              focus: -fastSpeed,
-            }));
-            focusRow.append(focusFarFast, focusFar, focusNear, focusNearFast);
+            const focusNear = mkBtn("F+", "Focus near (turns autofocus off)");
+            const focusFar = mkBtn("F−", "Focus far (turns autofocus off)");
+            bindHoldMove(focusNear, device.device, { focus: 1 });
+            bindHoldMove(focusFar, device.device, { focus: -1 });
+            // Manual focus only works with autofocus off
+            for (const b of [focusNear, focusFar]) {
+              b.addEventListener(
+                "pointerdown",
+                () => {
+                  if (afBtn.classList.contains("af-on"))
+                    setAutofocus(device.device, false);
+                },
+                true,
+              );
+            }
+            focusRow.append(focusFar, focusNear);
+
+            const afRow = document.createElement("div");
+            afRow.className = "row";
+            const afBtn = mkBtn("AF", "Toggle autofocus");
+            afBtn.dataset.afDevice = device.device;
+            afBtn.onclick = () =>
+              setAutofocus(device.device, !afBtn.classList.contains("af-on"));
+            const onceBtn = mkBtn("AF once", "Focus once, then stay manual");
+            onceBtn.onclick = () => focusOnce(device.device);
+            afRow.append(afBtn, onceBtn);
+            onceBtn.dataset.afOnceDevice = device.device;
+            applyFocusState(ptzStates.get(device.device), afBtn, onceBtn);
 
             const stopBtn = mkBtn("STOP", "Stop all");
             stopBtn.onclick = () => ptzStop(device.device);
-            zf.append(zoomRow, focusRow, stopBtn);
+            zf.append(zoomRow, focusRow, afRow, stopBtn);
 
             right.appendChild(zf);
             controls.appendChild(right);
@@ -1686,7 +2036,7 @@
             const speedHint = document.createElement("div");
             speedHint.className = "ptz-speed";
             speedHint.textContent =
-              "Drag compass to set vector · Hold GO or Space to move · Live = drag moves immediately";
+              "Drag compass to set vector · Hold GO or Space to move · Live = drag moves immediately · Shift = fast, Ctrl = slow";
             card.appendChild(speedHint);
           } else {
             const no = document.createElement("div");
@@ -1753,6 +2103,7 @@
       async function fullRescan() {
         statusEl.textContent = "Loading saved config…";
         await listVideoInputs();
+        await listScenes();
         await listPtzDevices();
 
         // Default: use saved config only. Do not pull every OBS source.
@@ -1797,6 +2148,7 @@
         // Refresh device lists only; keep current/saved pairings
         statusEl.textContent = "Refreshing OBS / PTZ lists…";
         await listVideoInputs();
+        await listScenes();
         await listPtzDevices();
         if (!draftPairs.length) {
           const saved = loadSavedPairs();
@@ -1830,9 +2182,24 @@
             moveSpeed = settings.ptz_move_speed;
           if (typeof settings.ptz_fast_speed === "number")
             fastSpeed = settings.ptz_fast_speed;
+          if (typeof settings.ptz_slow_speed === "number")
+            slowSpeed = settings.ptz_slow_speed;
         } catch (_) {
           settings = {};
         }
+
+        // Normal-speed slider (remembered in this browser)
+        const speedInput = document.getElementById("speed");
+        const savedSpeed = Number(localStorage.getItem("ptz_speed"));
+        if (savedSpeed >= 0.1 && savedSpeed <= 1) moveSpeed = savedSpeed;
+        speedInput.value = String(Math.round(moveSpeed * 100));
+        speedInput.addEventListener("input", () => {
+          moveSpeed = Number(speedInput.value) / 100;
+          localStorage.setItem("ptz_speed", String(moveSpeed));
+          updateSpeedReadout();
+          for (const resend of activeMovers) resend();
+        });
+        updateSpeedReadout();
 
         // Scene presets bar
         const presetWrap = document.getElementById("presets");
@@ -1862,6 +2229,20 @@
             if (event.eventType === "ptz_selected_changed") {
               const device = (event.eventData && event.eventData.device) || "";
               applySelectedPtzDevice(device);
+            } else if (event.eventType === "ptz_state_changed") {
+              const data = event.eventData || {};
+              const changed = data.changed || {};
+              if (!data.device) return;
+              if ("features" in changed) {
+                // Features changed: read the whole state again
+                loadPtzState(data.device).then(() =>
+                  refreshFocusButtons(data.device),
+                );
+              } else if ("focus_af_enabled" in changed) {
+                const prev = ptzStates.get(data.device) || {};
+                ptzStates.set(data.device, { ...prev, ...changed });
+                refreshFocusButtons(data.device);
+              }
             }
           });
 
