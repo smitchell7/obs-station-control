@@ -116,3 +116,10 @@ button.danger {
   background: #991b1b;
   border-color: #dc2626;
 }
+
+button:disabled,
+button:disabled:hover {
+  background: #232936;
+  opacity: 0.4;
+  cursor: not-allowed;
+}
