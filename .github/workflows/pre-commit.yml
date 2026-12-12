@@ -1,0 +1,22 @@
+name: pre-commit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      # Runs every hook in .pre-commit-config.yaml on all files. Hooks that
+      # auto-fix (ruff --fix, prettier --write, stylelint --fix) fail the job
+      # when they change anything, and the diff is printed in the log.
+      - uses: pre-commit/action@v3.0.1
