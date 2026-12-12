@@ -106,6 +106,7 @@ class StationHandler(SimpleHTTPRequestHandler):
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -181,7 +182,21 @@ class StationHandler(SimpleHTTPRequestHandler):
                 PROGRAM_FILE.write_text(payload["yaml"], encoding="utf-8")
                 raw_yaml = payload["yaml"]
             else:
-                parsed = payload["data"]
+                # partial update (e.g. Monitor saving camera settings): merge into the
+                # current program instead of replacing it, so the rundown isn't wiped
+                current = (
+                    yaml.safe_load(PROGRAM_FILE.read_text(encoding="utf-8"))
+                    if PROGRAM_FILE.exists()
+                    else None
+                ) or {}
+                parsed = {**current, **payload["data"]}
+                if isinstance(current.get("settings"), dict) and isinstance(
+                    payload["data"].get("settings"), dict
+                ):
+                    parsed["settings"] = {
+                        **current["settings"],
+                        **payload["data"]["settings"],
+                    }
                 raw_yaml = yaml.safe_dump(parsed, sort_keys=False, allow_unicode=True)
                 PROGRAM_FILE.write_text(raw_yaml, encoding="utf-8")
             return self._send_json({"ok": True, "yaml": raw_yaml, "data": parsed})

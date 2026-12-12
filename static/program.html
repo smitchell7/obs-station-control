@@ -495,7 +495,7 @@
             <div class="mut" id="proj-note"></div>
           </div>
           <div style="margin-left: auto">
-            <button type="button" id="next-preview-btn">Next Preview</button>
+            <button type="button" id="reshow-btn">Show Name Again</button>
             <button type="button" class="primary" id="go-live-btn">
               Go Live
             </button>
@@ -870,10 +870,13 @@
           if (json.ok && json.data) {
             program = json.data;
             setStatus("Saved program.");
+            return true;
           }
+          setStatus("Save failed: server did not accept the program.");
         } catch (err) {
           setStatus("Save failed: " + err.message);
         }
+        return false;
       }
 
       async function pushState(patch) {
@@ -920,6 +923,13 @@
         state.lyrics?.song_id === item.id && state.lyrics.visible
           ? Number(state.lyrics.slide_index || 0)
           : -1;
+
+      // switching to a different item always starts a song from its first slide;
+      // only the initial page load (selectedId set from the live item) resumes mid-song
+      function selectItem(id) {
+        if (id !== selectedId) staged = { songId: id, idx: 0 };
+        selectedId = id;
+      }
 
       function getStaged(item) {
         const n = songSlides(item).length;
@@ -984,20 +994,26 @@
         );
       }
 
-      function nextPreview() {
+      // re-show the live speaker's name without moving the selection or restarting the segment timer
+      async function reshowSpeaker() {
         const items = Array.isArray(program.items) ? program.items : [];
-        if (!items.length) {
-          setStatus("No items in program.");
+        const live = items.find((i) => i.id === state.rundown?.active_item_id);
+        if (!live || live.type !== "speaker") {
+          setStatus("No speaker is live right now.");
           return;
         }
-        const idx = items.findIndex((i) => i.id === selectedId);
-        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, items.length - 1);
-        selectedId = items[nextIdx].id;
+        await showSpeaker(live, false);
+        setStatus("Name shown again: " + (live.name || live.id));
+      }
+
+      // after an item finishes going live, preview the next one so Go Live keeps moving down the rundown
+      function advanceSelection(fromItem) {
+        const items = Array.isArray(program.items) ? program.items : [];
+        const idx = items.findIndex((i) => i.id === fromItem.id);
+        if (idx < 0 || idx >= items.length - 1) return false;
+        selectItem(items[idx + 1].id);
         renderAll();
-        setStatus(
-          "Preview: " +
-            (items[nextIdx].title || items[nextIdx].name || items[nextIdx].id),
-        );
+        return true;
       }
 
       async function goLive() {
@@ -1009,15 +1025,23 @@
         const active = state.rundown?.active_item_id === item.id;
         if (item.type === "speaker") {
           await showSpeaker(item, !active);
+          const nxt = advanceSelection(item);
           setStatus(
-            active
+            (active
               ? "Name shown again; segment timer left running."
-              : "Live: " + (item.name || item.id),
+              : "Live: " + (item.name || item.id)) +
+              (nxt
+                ? " — next: " +
+                  (currentItem().title ||
+                    currentItem().name ||
+                    currentItem().id)
+                : ""),
           );
         } else if (item.type === "song") {
           await takeSlide();
         } else {
           await pushState({ rundown: rundownPatch(item) });
+          advanceSelection(item);
           setStatus("Live: " + (item.title || item.name || item.id));
         }
       }
@@ -1045,6 +1069,13 @@
           program.settings?.scene_lyrics || "Lower Thirds - Lyrics",
           true,
         );
+        const last = idx === songSlides(item).length - 1;
+        if (advance && last && advanceSelection(item)) {
+          setStatus(
+            `${item.title || item.id} finished (lyrics cleared) — next: ${currentItem().title || currentItem().name || currentItem().id}`,
+          );
+          return;
+        }
         setStaged(item, advance ? idx + 1 : idx);
         setStatus(
           `Live: ${item.title || item.id} — ${idx === songSlides(item).length - 1 ? "blank (lyrics cleared)" : `slide ${idx + 1} of ${songSlides(item).length - 1}`}`,
@@ -1161,6 +1192,11 @@
       }
 
       function renderAll() {
+        // Show Name Again only applies while a speaker segment is live
+        const liveItem = (program.items || []).find(
+          (i) => i.id === state.rundown?.active_item_id,
+        );
+        el("reshow-btn").disabled = liveItem?.type !== "speaker";
         if (!Array.isArray(program.items)) program.items = [];
         const list = document.getElementById("rundown");
         list.innerHTML = "";
@@ -1229,7 +1265,7 @@
 
             div.append("⋮⋮", timeEl, body, del);
             div.onclick = () => {
-              selectedId = item.id;
+              selectItem(item.id);
               renderAll();
             };
             list.appendChild(div);
@@ -1480,7 +1516,7 @@
               ? 20
               : Number(document.getElementById("spk-hide").value),
         });
-        selectedId = id;
+        selectItem(id);
         document.getElementById("spk-name").value = "";
         document.getElementById("spk-role").value = "";
         renderAll();
@@ -1509,7 +1545,7 @@
           estimated_seconds: est,
           slides,
         });
-        selectedId = id;
+        selectItem(id);
         document.getElementById("song-title").value = "";
         document.getElementById("song-slides").value = "";
         renderAll();
@@ -1518,7 +1554,7 @@
 
       document.getElementById("go-live-btn").onclick = goLive;
       document.getElementById("hide-btn").onclick = hideOverlay;
-      document.getElementById("next-preview-btn").onclick = nextPreview;
+      document.getElementById("reshow-btn").onclick = reshowSpeaker;
       document.getElementById("prev-slide").onclick = () => stepSlide(-1);
       document.getElementById("next-slide").onclick = () => stepSlide(1);
       document.getElementById("clear-lyrics").onclick = () =>
@@ -1572,7 +1608,14 @@
       document.addEventListener("keydown", (e) => {
         if (e.target.closest("input, textarea, select, button")) return;
         const item = currentItem();
-        if (!item || item.type !== "song") return;
+        if (!item) return;
+        if (item.type !== "song") {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            goLive();
+          }
+          return;
+        }
         if (e.key === "ArrowRight" || e.key === "ArrowDown") {
           e.preventDefault();
           stepSlide(1);
@@ -1585,6 +1628,20 @@
         }
       });
 
+      // remember the last loaded / saved file name so Save As suggests it
+      function getProgramName() {
+        try {
+          return localStorage.getItem("obs-program-name") || "program.yaml";
+        } catch (_) {
+          return "program.yaml";
+        }
+      }
+      function setProgramName(name) {
+        try {
+          localStorage.setItem("obs-program-name", name);
+        } catch (_) {}
+      }
+
       el("load-yaml-btn").onclick = () => el("yaml-file").click();
       el("yaml-file").onchange = async (e) => {
         const file = e.target.files[0];
@@ -1592,15 +1649,22 @@
         if (!file) return;
         const text = await file.text();
         el("yaml-editor").value = text;
-        await persistProgram(text);
-        selectedId = program.items?.[0]?.id || null;
+        if (!(await persistProgram(text))) {
+          setStatus(
+            `Couldn't load ${file.name}: the server didn't save it (check the YAML is valid).`,
+          );
+          return;
+        }
+        setProgramName(file.name);
+        selectItem(program.items?.[0]?.id || null);
         renderAll();
         setStatus(`Loaded ${file.name} and saved it as the current program.`);
       };
       el("saveas-yaml-btn").onclick = async () => {
         const text = el("yaml-editor").value;
-        const name = "program.yaml";
+        let name = getProgramName();
         try {
+          // the file picker only exists on https/localhost; over plain LAN http we ask for a name instead
           if (window.showSaveFilePicker) {
             const h = await showSaveFilePicker({
               suggestedName: name,
@@ -1614,12 +1678,18 @@
             const w = await h.createWritable();
             await w.write(text);
             await w.close();
+            setProgramName(h.name);
             setStatus("Saved " + h.name);
             return;
           }
         } catch (err) {
           if (err.name === "AbortError") return;
         }
+        const typed = window.prompt("Save program as:", name);
+        if (typed === null) return;
+        name = typed.trim() || name;
+        if (!/\.ya?ml$/i.test(name)) name += ".yaml";
+        setProgramName(name);
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([text], { type: "text/yaml" }));
         a.download = name;
